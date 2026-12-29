@@ -254,3 +254,69 @@ test('date helpers', () => {
   assert.equal(L.clampKey('2026-12-29'), '2027-01-01');
   assert.equal(L.clampKey('2028-02-01'), '2027-12-31');
 });
+
+// ---------- task look & details ----------
+test('every default task has a short name (no brackets), an emoji and a description', () => {
+  for (const t of L.defaults().tasks) {
+    assert.ok(t.icon && t.icon.length > 0, t.id + ' icon');
+    assert.ok(t.desc.length > 20 && t.desc.length <= L.MAX_DESC, t.id + ' desc');
+    assert.ok(!/[()]/.test(t.text), t.id + ' has brackets in its name');
+  }
+});
+
+test('saved data from before gets emoji + description filled in, keeps the user\'s own names, tidies old bracket names', () => {
+  const old = {
+    v: 2,
+    tasks: [
+      { id: 'sleep', text: 'Sleep (7.5–8 hrs minimum)' }, // untouched old default -> tidied
+      { id: 'health', text: 'My Fitness' }, // user renamed -> kept
+      { id: 'reading', text: 'Reading', desc: '' }, // user cleared the description -> stays empty
+      { id: 'custom1', text: 'Journal' }, // not a default id
+    ],
+    rules: {}, log: {},
+  };
+  const t = L.normalize(old).tasks;
+  assert.equal(t[0].text, 'Sleep');
+  assert.equal(t[0].icon, '🌙');
+  assert.ok(t[0].desc.includes('7.5'));
+  assert.equal(t[1].text, 'My Fitness');
+  assert.equal(t[1].icon, '💪');
+  assert.equal(t[2].desc, '');
+  assert.equal(t[3].icon, '✨');
+  assert.equal(t[3].desc, '');
+});
+
+test('normalize repairs a bad icon / description / hue', () => {
+  const t = L.normalize({ v: 2, tasks: [{ id: 'a', text: 'A', icon: '   ', desc: 'x'.repeat(500), hue: -30 }, { id: 'b', text: 'B', icon: '🛡️🛡️🛡️🛡️🛡️🛡️🛡️🛡️🛡️', hue: null }] }).tasks;
+  assert.equal(t[0].icon, '✨');
+  assert.equal(t[0].desc.length, L.MAX_DESC);
+  assert.equal(t[0].hue, 330);
+  assert.ok(Array.from(t[1].icon).length <= 8);
+  assert.equal(t[1].hue, undefined);
+});
+
+test('setTaskMeta edits emoji, description and (optionally) name without mutating', () => {
+  const d = L.defaults();
+  const e = L.setTaskMeta(d, 'health', { icon: '🏋️', desc: '  Gym or a long walk.  ' });
+  assert.equal(d.tasks.find((t) => t.id === 'health').icon, '💪');
+  const h = e.tasks.find((t) => t.id === 'health');
+  assert.equal(h.icon, '🏋️');
+  assert.equal(h.desc, 'Gym or a long walk.');
+  assert.equal(h.text, 'Health'); // name untouched unless asked
+  assert.equal(L.setTaskMeta(e, 'health', { text: '  ' }).tasks.find((t) => t.id === 'health').text, 'Health');
+  assert.equal(L.setTaskMeta(e, 'health', { text: 'Fitness' }).tasks.find((t) => t.id === 'health').text, 'Fitness');
+});
+
+test('taskStats: per-task streak survives a pending today; total counts all days', () => {
+  let d = L.defaults();
+  for (const k of ['2027-01-01', '2027-01-02', '2027-01-04', '2027-01-05']) d = L.toggleTask(d, k, 'reading');
+  let s = L.createEngine(d, '2027-01-06').taskStats('reading');
+  assert.deepEqual(s, { streak: 2, total: 4 }); // 4th & 5th, today (6th) pending
+  d = L.toggleTask(d, '2027-01-06', 'reading');
+  assert.deepEqual(L.createEngine(d, '2027-01-06').taskStats('reading'), { streak: 3, total: 5 });
+  assert.deepEqual(L.createEngine(d, '2027-01-08').taskStats('reading'), { streak: 0, total: 5 }); // two missed days
+  // beta counts back from the day you're viewing
+  let b = L.toggleTask(L.defaults(), '2027-03-10', 'sleep', true);
+  b = L.toggleTask(b, '2027-03-09', 'sleep', true);
+  assert.deepEqual(L.createEngine(b, '2026-12-29', { sandbox: true }).taskStats('sleep', '2027-03-10'), { streak: 2, total: 2 });
+});

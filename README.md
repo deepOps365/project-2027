@@ -13,8 +13,14 @@ A calendar you win. Eight things a day. Win the day, win the week, win the month
 short bonus **Week X**: win more than half of its days. It does not count towards the month's "3 of 4".
 
 ## The fixed checklist
-Sleep · Health · Reading · GK / Current affairs · Learning · **Work** · Screen time · Abstinence.
-Nothing to add each day. **Work** has *subtasks*: add that day's work items (or pull them from Google Keep) and once
+🌙 Sleep · 💪 Health · 📖 Reading · 🌍 GK / Current affairs · 🚀 Learning · 💼 **Work** · 📵 Screen time · 🛡️ Abstinence.
+Nothing to add each day. Each task has its own emoji and colour.
+- **Tick** it with the checkbox on the left.
+- **Tap the task itself** to open its details: a one or two line description of what counts as done (where details like
+  "7.5–8 hours" live), your streak and total days for that task, and a *Mark done* button. **✎ Edit** changes its emoji
+  and description at any time, even after the checklist locks.
+
+**Work** has *subtasks*: add that day's work items (or pull them from Google Keep) and once
 **3 are done, Work ticks itself**.
 
 ## Beta until 1 Jan

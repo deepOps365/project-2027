@@ -11,17 +11,31 @@ export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const LEVELS = ['day', 'week', 'month', 'year'];
 
-// The fixed daily checklist. "Work" has subtasks: today's work items; `min` of them done = Work is done.
+// The fixed daily checklist. Each task has a short name, an emoji, a colour (hue) and a one/two-line description
+// (that's where the old "(7.5-8 hrs minimum)" style details live). "Work" has subtasks: today's work items;
+// `min` of them done = Work is done.
 export const DEFAULT_TASKS = [
-  { id: 'sleep', text: 'Sleep (7.5–8 hrs minimum)' },
-  { id: 'health', text: 'Health (walk, meditation or gym)' },
-  { id: 'reading', text: 'Reading (1 page, Daily Stoic)' },
-  { id: 'gk', text: 'GK / Current affairs (daily updates)' },
-  { id: 'learning', text: 'Learning (DevOps or a new skill)' },
-  { id: 'work', text: 'Work', sub: { min: 3, keep: true } },
-  { id: 'screen', text: 'Screen time (under 4 hrs)' },
-  { id: 'abstain', text: 'Abstinence (self-control)' },
+  { id: 'sleep', text: 'Sleep', icon: '🌙', hue: 245, desc: 'Get at least 7.5–8 hours. Phone down, lights out on time. Everything else runs better on a rested brain.' },
+  { id: 'health', text: 'Health', icon: '💪', hue: 8, desc: 'Move your body once today: a walk, meditation or the gym. Any one of the three counts.' },
+  { id: 'reading', text: 'Reading', icon: '📖', hue: 32, desc: 'Read one page of the Daily Stoic and let it sit with you for the rest of the day.' },
+  { id: 'gk', text: 'GK / Current affairs', icon: '🌍', hue: 190, desc: "Catch up on today's news and learn one new thing about the world. Stay curious." },
+  { id: 'learning', text: 'Learning', icon: '🚀', hue: 275, desc: 'Level up with DevOps or any new skill. A small, focused session every single day compounds fast.' },
+  { id: 'work', text: 'Work', icon: '💼', hue: 215, desc: 'Plan up to 5 tasks for the day below, or pull them in from Keep. Finish 3 and Work ticks itself.', sub: { min: 3, keep: true } },
+  { id: 'screen', text: 'Screen time', icon: '📵', hue: 150, desc: "Keep today's total screen time under 4 hours. Check Screen Time on your phone before you tick this." },
+  { id: 'abstain', text: 'Abstinence', icon: '🛡️', hue: 345, desc: 'Practise self-control today. Say no to the urge, one day at a time, and build a stronger you.' },
 ];
+// The first version named these with the details in brackets. If a saved task still has that exact old name, tidy it.
+const OLD_NAMES = {
+  sleep: 'Sleep (7.5–8 hrs minimum)',
+  health: 'Health (walk, meditation or gym)',
+  reading: 'Reading (1 page, Daily Stoic)',
+  gk: 'GK / Current affairs (daily updates)',
+  learning: 'Learning (DevOps or a new skill)',
+  screen: 'Screen time (under 4 hrs)',
+  abstain: 'Abstinence (self-control)',
+};
+export const MAX_DESC = 200;
+export const cleanIcon = (v, fallback = '✨') => (typeof v === 'string' && v.trim() ? Array.from(v.trim()).slice(0, 8).join('') : fallback);
 export const DEFAULT_RULES = { dayMin: 5, weekMin: 4, monthMin: 3, yearMin: 9 };
 export const MAX_TASKS = 8;
 export const MAX_SUBS = 20;
@@ -88,7 +102,7 @@ const emptyStore = () => ({ log: {}, subs: {} });
 export function defaults() {
   return {
     v: DATA_VERSION,
-    tasks: DEFAULT_TASKS.map((t) => ({ ...t, sub: t.sub ? { ...t.sub } : undefined })),
+    tasks: DEFAULT_TASKS.map((t) => ({ ...t, ...(t.sub ? { sub: { ...t.sub } } : {}) })),
     rules: { ...DEFAULT_RULES },
     log: {}, // manual ticks: { 'YYYY-MM-DD': [taskId, ...] }
     subs: {}, // subtasks: { 'YYYY-MM-DD': { [taskId]: [{ id, text, done, src? }] } }
@@ -143,7 +157,17 @@ export function normalize(raw) {
         .filter((t) => t && typeof t.id === 'string' && typeof t.text === 'string' && t.text.trim())
         .slice(0, MAX_TASKS)
         .map((t) => {
-          const task = { id: t.id, text: t.text.trim().slice(0, 60) };
+          const def = DEFAULT_TASKS.find((d) => d.id === t.id);
+          let text = t.text.trim().slice(0, 60);
+          if (def && OLD_NAMES[t.id] === text) text = def.text;
+          const task = {
+            id: t.id,
+            text,
+            icon: cleanIcon(t.icon, def ? def.icon : '✨'),
+            desc: typeof t.desc === 'string' ? t.desc.trim().slice(0, MAX_DESC) : def ? def.desc : '',
+          };
+          if (typeof t.hue === 'number' && Number.isFinite(t.hue)) task.hue = ((Math.round(t.hue) % 360) + 360) % 360;
+          else if (def) task.hue = def.hue;
           if (t.sub && typeof t.sub === 'object') {
             const keep = !!t.sub.keep && !keepSeen;
             if (keep) keepSeen = true;
@@ -167,6 +191,21 @@ export function normalize(raw) {
     log,
     subs: normSubs(raw.subs),
     beta: { log: normLog(b.log), subs: normSubs(b.subs) },
+  };
+}
+
+/** Edit how a task looks: emoji and description (always allowed), and its name (the caller decides when). */
+export function setTaskMeta(data, id, { icon, desc, text } = {}) {
+  return {
+    ...data,
+    tasks: data.tasks.map((t) => {
+      if (t.id !== id) return t;
+      const next = { ...t };
+      if (icon !== undefined) next.icon = cleanIcon(icon, t.icon);
+      if (desc !== undefined) next.desc = String(desc).trim().slice(0, MAX_DESC);
+      if (text !== undefined && String(text).trim()) next.text = String(text).trim().slice(0, 60);
+      return next;
+    }),
   };
 }
 
@@ -334,7 +373,20 @@ export function createEngine(data, today, { sandbox = false } = {}) {
     return { current: sandbox ? best : run, best, daysCrossed, daysLost };
   }
 
-  return { need, total, sandbox, subs, subProgress, doneIds, day, week, month, year, streaks };
+  /** How a single task is going: consecutive days done and total days done. `ref` = the day you're looking at (beta only). */
+  function taskStats(id, ref) {
+    const last = sandbox ? LAST_DAY : today > LAST_DAY ? LAST_DAY : today;
+    if (last < FIRST_DAY) return { streak: 0, total: 0 };
+    let total = 0;
+    for (let k = FIRST_DAY; k <= last; k = addDays(k, 1)) if (doneIds(k).has(id)) total++;
+    let k = sandbox ? clampKey(ref || FIRST_DAY) : last;
+    if (!doneIds(k).has(id)) k = addDays(k, -1); // a pending today doesn't break the streak
+    let streak = 0;
+    while (k >= FIRST_DAY && doneIds(k).has(id)) { streak++; k = addDays(k, -1); }
+    return { streak, total };
+  }
+
+  return { need, total, sandbox, subs, subProgress, doneIds, day, week, month, year, streaks, taskStats };
 }
 
 export function focusFor(today) {

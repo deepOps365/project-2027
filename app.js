@@ -83,6 +83,8 @@ const firstDayOfWeekOrToday = (m, w) => {
 const firstDayOfMonthOrToday = (m) => (L.inYear(today) && L.parseKey(today).m === m ? today : L.key(L.YEAR, m, 1));
 const daysToStart = () => L.daysBetween(today, L.FIRST_DAY);
 const sub = (k, tid) => eng.subs(k, tid);
+const hueOf = (t) => (typeof t.hue === 'number' ? t.hue : hash(t.id) % 360);
+let bounce = null; // task id whose emoji should hop once after the next render (it was just ticked)
 
 // ---------------------------------------------------------------- views
 function dayCell(info, { wd = false, ct = false } = {}) {
@@ -164,9 +166,12 @@ function dayView() {
       const on = info.doneIds.has(t.id);
       const p = t.sub ? eng.subProgress(k, t) : null;
       const auto = p && p.count > 0;
-      return `<li class="tgroup"><button class="task ${on ? 'on' : ''} ${canEdit ? '' : 'locked'}" data-task="${t.id}" ${canEdit && !auto ? '' : 'disabled'} aria-pressed="${on}">
-        <span class="box"><svg class="tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg></span>
-        <span class="txt">${esc(t.text)}</span>${auto ? `<span class="subct">${p.done}/${p.need}</span>` : ''}</button>
+      return `<li class="tgroup"><div class="task ${on ? 'on' : ''} ${canEdit ? '' : 'locked'}" style="--h:${hueOf(t)}">
+        <button class="tbox" data-task="${t.id}" ${canEdit && !auto ? '' : 'disabled'} aria-pressed="${on}" aria-label="${on ? 'Undo' : 'Mark done'}: ${esc(t.text)}">
+          <span class="box"><svg class="tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg></span></button>
+        <button class="tmain" data-info="${t.id}" aria-label="Details: ${esc(t.text)}">
+          <span class="emo ${bounce === t.id ? 'hop' : ''}" aria-hidden="true">${esc(t.icon || '✨')}</span>
+          <span class="txt">${esc(t.text)}</span>${auto ? `<span class="subct">${p.done}/${p.need}</span>` : ''}<span class="chev" aria-hidden="true">›</span></button></div>
         ${t.sub ? subBlock(t, k, canEdit) : ''}</li>`;
     })
     .join('');
@@ -310,6 +315,7 @@ function render(anim) {
   $('#betapill').hidden = !isBeta();
   main.innerHTML = VIEWS[view.level]();
   fresh.clear();
+  bounce = null;
   const i = L.LEVELS.indexOf(view.level);
   $('#zlabel').textContent = view.level;
   $('#zin').disabled = i === 0;
@@ -364,8 +370,9 @@ function nav(dir) {
 }
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-go],[data-nav],[data-task],[data-level],[data-sub],[data-subrm],[data-keepopen]');
+  const t = e.target.closest('[data-go],[data-nav],[data-task],[data-level],[data-sub],[data-subrm],[data-keepopen],[data-info]');
   if (!t || sheet.contains(t)) return;
+  if (t.dataset.info) return openTaskSheet(t.dataset.info);
   if (t.dataset.task) return onToggle(t.dataset.task);
   if (t.dataset.sub) return onSub('toggle', t.dataset.tid, t.dataset.sub);
   if (t.dataset.subrm) return onSub('remove', t.dataset.tid, t.dataset.subrm);
@@ -454,6 +461,7 @@ function change(k, fn) {
 function onToggle(id) {
   const k = view.focus;
   if (!eng.day(k).editable) return;
+  bounce = eng.day(k).doneIds.has(id) ? null : id;
   change(k, (d) => L.toggleTask(d, k, id, isBeta()));
 }
 function onSub(action, tid, arg) {
@@ -507,6 +515,68 @@ function toast(msg) {
   t.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (t.hidden = true), 3600);
+}
+
+// ---------------------------------------------------------------- task details
+function openTaskSheet(id, editing = false) {
+  const t = data.tasks.find((x) => x.id === id);
+  if (!t) return;
+  const k = view.focus;
+  const info = eng.day(k);
+  const on = info.doneIds.has(id);
+  const p = t.sub ? eng.subProgress(k, t) : null;
+  const auto = !!(p && p.count > 0);
+  const st = eng.taskStats(id, k);
+  const canTick = info.editable && !auto;
+  const beta = isBeta();
+  sheet.onchange = sheet.oninput = null;
+  sheet.onclose = null;
+
+  if (editing) {
+    sheet.innerHTML = `<form class="sheet tsheet" method="dialog" style="--h:${hueOf(t)}">
+      <h2>Edit task</h2>
+      <label class="fld">Emoji<input type="text" id="te-icon" class="emoin" maxlength="16" value="${esc(t.icon || '')}" autocomplete="off"></label>
+      ${beta ? `<label class="fld">Name<input type="text" id="te-name" maxlength="60" value="${esc(t.text)}" autocomplete="off"></label>` : ''}
+      <label class="fld">Description<textarea id="te-desc" maxlength="${L.MAX_DESC}" rows="3" placeholder="One or two lines: what counts as done?">${esc(t.desc || '')}</textarea></label>
+      ${beta ? '' : '<p>The checklist is locked for 2027, but the emoji and description can always change.</p>'}
+      <div class="foot"><button type="button" class="sbtn" id="tcancel">Cancel</button><button type="submit" class="sbtn primary">Save</button></div>
+    </form>`;
+    sheet.onclick = (e) => { if (e.target.closest('#tcancel')) openTaskSheet(id, false); };
+    sheet.onsubmit = () => {
+      data = L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: beta ? sheet.querySelector('#te-name').value : undefined });
+      persist();
+      render();
+    };
+    if (!sheet.open) sheet.showModal();
+    sheet.querySelector('#te-desc').focus();
+    return;
+  }
+
+  const dayLabel = relDay(k) || fmtDay(k);
+  const note = auto
+    ? `Ticks itself. ${p.done} of ${p.need} subtasks done.`
+    : t.sub ? `Add subtasks under ${esc(t.text)} and finish ${t.sub.min} of them. It ticks itself.` : '';
+  sheet.innerHTML = `<form class="sheet tsheet" method="dialog" style="--h:${hueOf(t)}">
+    <div class="thero"><span class="temo" aria-hidden="true">${esc(t.icon || '✨')}</span></div>
+    <h2>${esc(t.text)}</h2>
+    <p class="tdesc">${t.desc ? esc(t.desc) : '<i>No description yet. Tap Edit to add one.</i>'}</p>
+    <div class="chips tchips">
+      <span class="chip fire">🔥 <b>${st.streak}</b> day${st.streak === 1 ? '' : 's'} in a row</span>
+      <span class="chip"><b>${st.total}</b> ${beta ? 'practice ' : ''}day${st.total === 1 ? '' : 's'} done</span>
+      <span class="chip ${on ? 'ok' : ''}">${esc(dayLabel)}: <b>${on ? 'Done ✓' : info.isFuture && !beta ? 'Not started' : 'Not yet'}</b></span>
+    </div>
+    ${note ? `<p class="tnote">${note}</p>` : ''}
+    <div class="foot"><button type="button" class="sbtn" id="tedit">✎ Edit</button><button type="button" class="sbtn" id="tclose">Close</button>${canTick ? `<button type="button" class="sbtn primary" id="ttick">${on ? 'Undo' : 'Mark done'}</button>` : ''}</div>
+  </form>`;
+  sheet.onsubmit = null;
+  sheet.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'tclose') sheet.close();
+    else if (b.id === 'tedit') openTaskSheet(id, true);
+    else if (b.id === 'ttick') { sheet.close(); onToggle(id); }
+  };
+  if (!sheet.open) sheet.showModal();
 }
 
 // ---------------------------------------------------------------- Google Keep
@@ -587,15 +657,16 @@ function openKeepSheet(prefill) {
 // ---------------------------------------------------------------- settings sheet
 function openSettings() {
   const beta = isBeta();
-  const draft = data.tasks.map((t) => ({ id: t.id, text: t.text, sub: t.sub ? { ...t.sub } : null }));
+  const draft = data.tasks.map((t) => ({ id: t.id, text: t.text, icon: t.icon || '✨', desc: t.desc || '', hue: t.hue, sub: t.sub ? { ...t.sub } : null }));
   const r = data.rules;
   const rows = () =>
     draft
       .map((t, i) =>
         beta
-          ? `<div class="trow2"><div class="trow"><input type="text" maxlength="60" value="${esc(t.text)}" data-i="${i}" aria-label="Task ${i + 1}"><button class="rm" data-rm="${i}" aria-label="Remove task ${i + 1}" ${draft.length <= 1 ? 'disabled' : ''}>✕</button></div>
+          ? `<div class="trow2"><div class="trow"><input type="text" class="emoin" maxlength="16" value="${esc(t.icon)}" data-e="${i}" aria-label="Emoji for task ${i + 1}"><input type="text" maxlength="60" value="${esc(t.text)}" data-i="${i}" aria-label="Task ${i + 1}"><button class="rm" data-rm="${i}" aria-label="Remove task ${i + 1}" ${draft.length <= 1 ? 'disabled' : ''}>✕</button></div>
+          <input type="text" class="descin" maxlength="${L.MAX_DESC}" value="${esc(t.desc)}" data-d="${i}" placeholder="One or two lines: what counts as done?" aria-label="Description for task ${i + 1}">
           <label class="subopt"><input type="checkbox" data-subon="${i}" ${t.sub ? 'checked' : ''}> has subtasks${t.sub ? ` · <input type="number" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}" data-submin="${i}" aria-label="Subtasks needed"> done wins it` : ''}</label></div>`
-          : `<div class="lrow">${esc(t.text)}${t.sub ? `<small>subtasks · ${t.sub.min} done wins it</small>` : ''}</div>`
+          : `<div class="lrow"><span class="lemo">${esc(t.icon)}</span><span>${esc(t.text)}${t.desc ? `<small>${esc(t.desc)}</small>` : ''}${t.sub ? `<small>subtasks · ${t.sub.min} done wins it</small>` : ''}</span></div>`
       )
       .join('');
   const paint = () => {
@@ -621,6 +692,8 @@ function openSettings() {
   const sync = () => {
     if (!beta) return;
     sheet.querySelectorAll('input[data-i]').forEach((el) => (draft[Number(el.dataset.i)].text = el.value));
+    sheet.querySelectorAll('input[data-e]').forEach((el) => (draft[Number(el.dataset.e)].icon = el.value));
+    sheet.querySelectorAll('input[data-d]').forEach((el) => (draft[Number(el.dataset.d)].desc = el.value));
     sheet.querySelectorAll('input[data-submin]').forEach((el) => { const t = draft[Number(el.dataset.submin)]; if (t.sub) t.sub.min = Math.max(1, Math.min(L.MAX_SUBS, Number(el.value) || 3)); });
   };
   paint();
@@ -628,7 +701,7 @@ function openSettings() {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.rm !== undefined) { sync(); if (draft.length > 1) draft.splice(Number(t.dataset.rm), 1); paint(); }
-    else if (t.id === 'addtask') { sync(); draft.push({ id: 'n' + Date.now().toString(36) + draft.length, text: '', sub: null }); paint(); sheet.querySelector(`input[data-i="${draft.length - 1}"]`)?.focus(); }
+    else if (t.id === 'addtask') { sync(); draft.push({ id: 'n' + Date.now().toString(36) + draft.length, text: '', icon: '✨', desc: '', sub: null }); paint(); sheet.querySelector(`input[data-i="${draft.length - 1}"]`)?.focus(); }
     else if (t.id === 'cancel') sheet.close();
     else if (t.id === 'export') exportBackup();
     else if (t.id === 'import') sheet.querySelector('#file').click();
@@ -656,7 +729,7 @@ function openSettings() {
     const withText = draft.filter((t) => t.text.trim());
     // the first task with subtasks receives Keep notes
     const firstSub = withText.find((t) => t.sub);
-    const tasks = withText.map((t) => ({ id: t.id, text: t.text.trim(), ...(t.sub ? { sub: { min: t.sub.min, keep: t === firstSub } } : {}) }));
+    const tasks = withText.map((t) => ({ id: t.id, text: t.text.trim(), icon: t.icon, desc: t.desc, ...(typeof t.hue === 'number' ? { hue: t.hue } : {}), ...(t.sub ? { sub: { min: t.sub.min, keep: t === firstSub } } : {}) }));
     const num = (id, fb) => Number(sheet.querySelector(id)?.value) || fb;
     data = L.normalize({
       ...data,
