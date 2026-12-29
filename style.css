@@ -278,6 +278,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .tchips { margin: 6px 0 4px; }
 .chip.ok { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
 .chip.ok b { color: var(--green); }
+.tact { margin: 12px 0 0; }
 .tnote { background: var(--future); border-radius: 12px; padding: 9px 12px; margin: 10px 0 0 !important; }
 .fld { display: block; font-size: 13px; color: var(--muted); margin-top: 14px; }
 .fld input, .fld textarea { margin-top: 6px; display: block; }

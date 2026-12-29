@@ -546,14 +546,17 @@ function openTaskSheet(id, editing = false) {
       <h2>Edit task</h2>
       <label class="fld">Emoji<input type="text" id="te-icon" class="emoin" maxlength="16" value="${esc(t.icon || '')}" autocomplete="off"></label>
       ${editable ? `<label class="fld">Name<input type="text" id="te-name" maxlength="60" value="${esc(t.text)}" autocomplete="off"></label>` : ''}
- ${editable && t.sub ? `<label class="fld">Subtasks that tick it off<input type="number" id="te-submin" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}"></label>` : ''}
+ ${t.sub ? `<label class="fld">Subtasks that tick it off<input type="number" id="te-submin" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}"></label>${t.sub.keep ? '' : '<button type="button" class="linkbtn" id="tsuboff">Turn subtasks off for this task</button>'}` : ''}
       <label class="fld">Description<textarea id="te-desc" maxlength="${L.MAX_DESC}" rows="3" placeholder="One or two lines: what counts as done?">${esc(t.desc || '')}</textarea></label>
       ${editable ? '' : '<p>The checklist is locked for 2027. Emoji and description can always change; to rename it, turn on Beta mode in ⚙.</p>'}
       <div class="foot"><button type="button" class="sbtn" id="tcancel">Cancel</button><button type="submit" class="sbtn primary">Save</button></div>
     </form>`;
-    sheet.onclick = (e) => { if (e.target.closest('#tcancel')) openTaskSheet(id, false); };
+    sheet.onclick = (e) => {
+      if (e.target.closest('#tcancel')) openTaskSheet(id, false);
+      else if (e.target.closest('#tsuboff')) { data = L.setSubtasks(data, id, false); persist(); sheet.close(); render(); toast(`Subtasks turned off for ${t.text}.`); }
+    };
     sheet.onsubmit = () => {
-      data = L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: editable ? sheet.querySelector('#te-name').value : undefined, subMin: editable && t.sub ? sheet.querySelector('#te-submin').value : undefined });
+      data = L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: editable ? sheet.querySelector('#te-name').value : undefined, subMin: t.sub ? sheet.querySelector('#te-submin').value : undefined });
       persist();
       render();
     };
@@ -576,6 +579,7 @@ function openTaskSheet(id, editing = false) {
       <span class="chip ${on ? 'ok' : ''}">${esc(dayLabel)}: <b>${on ? 'Done ✓' : info.isFuture && !beta ? 'Not started' : 'Not yet'}</b></span>
     </div>
     ${note ? `<p class="tnote">${note}</p>` : ''}
+    ${info.editable ? `<div class="tact"><button type="button" class="sbtn ghost" id="tsub">＋ Add ${t.sub ? 'a subtask' : 'subtasks'}</button></div>` : ''}
     <div class="foot"><button type="button" class="sbtn" id="tedit">✎ Edit</button><button type="button" class="sbtn" id="tclose">Close</button>${canTick ? `<button type="button" class="sbtn primary" id="ttick">${on ? 'Undo' : 'Mark done'}</button>` : ''}</div>
   </form>`;
   sheet.onsubmit = null;
@@ -585,6 +589,12 @@ function openTaskSheet(id, editing = false) {
     if (b.id === 'tclose') sheet.close();
     else if (b.id === 'tedit') openTaskSheet(id, true);
     else if (b.id === 'ttick') { sheet.close(); onToggle(id); }
+    else if (b.id === 'tsub') {
+      if (!t.sub) { data = L.setSubtasks(data, id, true); persist(); }
+      refocus = id; // after the page redraws, put the cursor in this task's "Add a task…" box
+      sheet.close();
+      render();
+    }
   };
   if (!sheet.open) sheet.showModal();
 }

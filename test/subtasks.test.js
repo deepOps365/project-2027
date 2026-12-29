@@ -41,3 +41,21 @@ test('normalize keeps a boolean practice flag and drops anything else', () => {
   assert.equal('practice' in L.normalize({ v: 2, practice: 'yes' }), false);
   assert.equal('practice' in L.normalize({ v: 2 }), false);
 });
+
+test('any task can get subtasks (and give them up again), except the Keep target', () => {
+  const d = L.defaults();
+  const on = L.setSubtasks(d, 'sleep', true);
+  assert.deepEqual(on.tasks.find((t) => t.id === 'sleep').sub, { min: 3, keep: false });
+  assert.equal(d.tasks.find((t) => t.id === 'sleep').sub, undefined);
+  assert.deepEqual(L.setSubtasks(on, 'sleep', true).tasks, on.tasks); // already on: unchanged
+  assert.equal(L.setSubtasks(on, 'sleep', false).tasks.find((t) => t.id === 'sleep').sub, undefined);
+  assert.deepEqual(L.setSubtasks(d, 'work', false).tasks.find((t) => t.id === 'work').sub, { min: 3, keep: true }); // Work keeps them
+  // the new subtasks work like Work's: enough done ticks the task by itself
+  let e = L.addSub(on, D, 'sleep', 'lights out', false, gen, 1);
+  e = L.addSub(e, D, 'sleep', 'phone away', false, gen, 2);
+  assert.equal(L.createEngine(e, D).doneIds(D).has('sleep'), false);
+  for (const s of L.liveSubs(e.subs[D].sleep)) e = L.toggleSub(e, D, 'sleep', s.id, false, 3);
+  assert.equal(L.createEngine(e, D).doneIds(D).has('sleep'), true); // 2 subtasks, both done (fewer than the minimum: all needed)
+  // and only one task ever receives Keep notes
+  assert.equal(on.tasks.filter((t) => t.sub && t.sub.keep).length, 1);
+});

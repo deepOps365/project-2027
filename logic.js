@@ -218,6 +218,20 @@ export function setTaskMeta(data, id, { icon, desc, text, subMin } = {}) {
   };
 }
 
+/** Give a task subtasks (or take them away again). The Keep-target task (Work) always keeps them. */
+export function setSubtasks(data, id, on, min = 3) {
+  return {
+    ...data,
+    tasks: data.tasks.map((t) => {
+      if (t.id !== id) return t;
+      if (on) return t.sub ? t : { ...t, sub: { min: clampInt(min, 1, MAX_SUBS, 3), keep: false } };
+      if (t.sub && t.sub.keep) return t;
+      const { sub, ...rest } = t;
+      return rest;
+    }),
+  };
+}
+
 // ---------- editing (all immutable; `sandbox` = the beta/practice copy) ----------
 function edit(data, sandbox, fn) {
   const src = sandbox ? data.beta || emptyStore() : data;
