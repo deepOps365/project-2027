@@ -59,3 +59,24 @@ test('any task can get subtasks (and give them up again), except the Keep target
   // and only one task ever receives Keep notes
   assert.equal(on.tasks.filter((t) => t.sub && t.sub.keep).length, 1);
 });
+
+test('Keep always has exactly one target (Work), even if an older save lost or misplaced the flag', () => {
+  const base = L.defaults();
+  const targets = (d) => d.tasks.filter((x) => x.sub && x.sub.keep).map((x) => x.id);
+  // flag lost
+  const lost = JSON.parse(JSON.stringify(base)); lost.tasks.find((x) => x.id === 'work').sub.keep = false;
+  assert.deepEqual(targets(L.normalize(lost)), ['work']);
+  // flag moved to another task that also has subtasks (what the old settings page could do)
+  const moved = JSON.parse(JSON.stringify(base));
+  moved.tasks.find((x) => x.id === 'gk').sub = { min: 3, keep: true };
+  moved.tasks.find((x) => x.id === 'work').sub.keep = false;
+  const m = L.normalize(moved);
+  assert.deepEqual(targets(m), ['work']);
+  assert.deepEqual(m.tasks.find((x) => x.id === 'gk').sub, { min: 3, keep: false }); // keeps its subtasks, just not the Keep target
+  // Work lost its subtasks entirely: they come back
+  const none = JSON.parse(JSON.stringify(base)); delete none.tasks.find((x) => x.id === 'work').sub;
+  assert.deepEqual(L.normalize(none).tasks.find((x) => x.id === 'work').sub, { min: 3, keep: true });
+  // a custom minimum is kept
+  const custom = JSON.parse(JSON.stringify(base)); custom.tasks.find((x) => x.id === 'work').sub = { min: 5, keep: false };
+  assert.deepEqual(L.normalize(custom).tasks.find((x) => x.id === 'work').sub, { min: 5, keep: true });
+});

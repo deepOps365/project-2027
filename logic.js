@@ -183,6 +183,11 @@ export function normalize(raw) {
           return task;
         })
     : base.tasks;
+  // Keep notes always go to ONE task: Work (or, if Work is somehow missing, the first task that has subtasks).
+  // Older saves could lose or misplace this flag, so it is re-asserted every time data is loaded.
+  const keepTarget = tasks.find((t) => t.id === 'work') || tasks.find((t) => t.sub);
+  for (const t of tasks) if (t.sub) t.sub.keep = false;
+  if (keepTarget) keepTarget.sub = { min: keepTarget.sub ? keepTarget.sub.min : 3, keep: true };
   const r = raw.rules || {};
   const rules = {
     dayMin: clampInt(r.dayMin, 1, MAX_TASKS, DEFAULT_RULES.dayMin),
