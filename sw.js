@@ -1,7 +1,7 @@
 // Offline cache. Bump VERSION when you change any file so phones pick up the update.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = `year2027-${VERSION}`;
-const FILES = ['./', 'index.html', 'app.js', 'logic.js', 'keep.js', 'sync.js', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'app.js', 'logic.js', 'keep.js', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   // cache: 'reload' skips the browser's own HTTP cache (GitHub Pages lets it keep files for 10 min), so a new

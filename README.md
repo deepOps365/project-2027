@@ -24,7 +24,7 @@ Nothing to add each day. Each task has its own emoji and colour.
 **3 are done, Work ticks itself**.
 
 ## Beta mode (a toggle)
-⚙ → **Beta mode** gives you a practice copy of the calendar so you can test or try something new without touching your
+⚙ → **Beta mode** (bottom of the page) gives you a practice copy of the calendar so you can test or try something new without touching your
 real 2027: every day is editable, nothing is ever "lost", and its ticks are stored separately and never count. A **BETA ✕**
 pill shows in the corner while it's on; tap it to leave. It's on by default until 1 Jan, and after that it's whatever you
 last chose. *Clear beta ticks* in ⚙ empties the practice copy.
@@ -35,34 +35,14 @@ From 1 Jan the checklist and rules are **locked** (no daily decisions). Turn Bet
 `−` / `+` (or pinch, trackpad pinch, `-` / `↑` keys) to go day → week → month → year. Tap any cell to zoom into it.
 Swipe left/right (or ← →) for the previous/next day, week or month.
 
-## Cloud sync (phone + laptop + Keep)
-Everything lives on each device, so by default your phone and laptop are separate. **Cloud sync** joins them using a
-**private GitHub repo** that only you can see (no server of ours, nothing third-party). Once on, your ticks, subtasks and checklist merge
-between devices, and your Keep tasks reach your phone.
-
-Set up once (about 3 minutes):
-1. Create a **private** repo for the data (this project's owner already has one: `deepOps365/project-2027-data`).
-2. GitHub → **Settings → Developer settings → Fine-grained tokens → Generate new token**
-   (<https://github.com/settings/personal-access-tokens/new>). *Repository access:* **Only select repositories** → the data repo.
-   *Permissions:* **Contents → Read and write**. *Expiry:* the longest allowed. Copy the token.
-3. In the app: ⚙ → **Cloud sync** → paste the repo name and token → **Connect**. Do the same on every device.
-
-How it behaves: a ☁ button appears in the header (green dot = in sync). It syncs when you open the app, a couple of seconds
-after you change something, and every 90 s while it's open. It never overwrites: every tick and subtask has a time, the newer
-change wins, deleted subtasks are remembered, and two devices adding the same line collapse into one. If you're offline it
-just retries. The app refuses to connect to a **public** repo. Beta mode data is never synced.
-
-The token lives only in that device's browser storage and is only ever sent to `api.github.com`. Because it can touch just that
-one repo, the worst case if it leaked is someone editing your habit log.
-
 ## Google Keep → Work tasks
-Keep has no API for personal/work accounts, so the app can't "log in to Keep" (and you should never hand your Google password to
-a tool). Instead:
+Keep has no API for personal/work accounts, so the app can't "log in to Keep" (and you should never hand your Google password to a
+tool). The ways in:
 
-1. **Automatic (Chrome on your laptop):** install the extension in [`keep-extension/`](keep-extension/README.md). Keep a note in
-   Keep titled with today's date (`29 Dec.`) with your numbered tasks. As you type, they appear under **Work**.
-   With **Cloud sync** on and the same token given to the extension, they reach **your phone** too, with nothing to copy.
-2. **Paste (fallback):** Work → **Paste from Keep**. On Android you can also use **Share → 2027** straight from the Keep app.
+1. **On your phone (Android):** in the Keep app open your note → **Share → 2027**. The note opens in a preview; tap **Add**. Needs the app
+   installed (Add to Home Screen / Install app). Or open the app → Work → **Paste from Keep**.
+2. **On your laptop (Chrome, automatic):** install the extension in [`keep-extension/`](keep-extension/README.md). Keep a note titled
+   with today's date (`30 Dec.`) with your numbered tasks and, as you type, they appear under **Work** in a 2027 tab open on that computer.
 
 Only the numbered list under the date is used. Time-blocks like `10 to 11 - walk` below it are ignored.
 Keep decides *what* the tasks are; this app tracks whether they're *done*. Lines you delete in Keep disappear
@@ -74,8 +54,8 @@ This is a static site, so any HTTPS host works. With GitHub Pages:
 2. **iPhone (Safari):** Share → *Add to Home Screen*. **Android (Chrome):** menu → *Install app*.
 3. It now opens full-screen and works offline.
 
-Data is stored **per device, in that browser**. Turn on **Cloud sync** (above) to keep your phone and laptop in step, and use
-⚙ → *Export backup* as an occasional safety copy.
+Data is stored **on that device, in that browser**, so use one main device (your phone) and use ⚙ → *Export backup* as an
+occasional safety copy. Use **Import…** to move it to another device.
 
 ## Run it locally
 ```bash
@@ -93,10 +73,13 @@ No dependencies, no build step. Plain HTML/CSS/JS. Restart `npm start` after pul
 - Streak = consecutive won days. An unfinished today doesn't break it until the day is over.
 
 ## Files
-`logic.js` all rules + merge logic (pure, tested) · `sync.js` GitHub sync · `keep.js` Keep note parser · `app.js` UI · `style.css` · `index.html` ·
+`logic.js` all rules (pure, tested) · `keep.js` Keep note parser · `app.js` UI · `style.css` · `index.html` ·
 `sw.js` offline cache · `manifest.webmanifest` (install + Android share target) · `serve.js` local server ·
 `keep-extension/` Chrome extension · `test/`
 
 ## Testing tip
 Add `?today=2027-03-10` to the URL to pretend it's another date. It uses a separate scratch save, so your real data
 is never touched.
+
+## Look
+Light (soft mint) or dark (clean charcoal): switch with **Dark mode** in ⚙. It follows your phone's setting until you flip it, then remembers your choice.

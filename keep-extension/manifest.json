@@ -2,15 +2,14 @@
   "manifest_version": 3,
   "name": "2027 — Keep sync",
   "version": "1.0.0",
-  "description": "Watches Google Keep and sends today's dated note to your 2027 calendar (on this computer and, through your private GitHub repo, on your phone) as Work tasks, as you type.",
+  "description": "Watches Google Keep and sends today's dated note to your open 2027 calendar tab as Work tasks, as you type.",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
     "https://keep.google.com/*",
     "https://deepops365.github.io/project-2027/*",
-    "http://localhost:2027/*",
-    "https://api.github.com/*"
+    "http://localhost:2027/*"
   ],
   "content_scripts": [
     {
