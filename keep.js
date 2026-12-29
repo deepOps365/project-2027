@@ -2,7 +2,7 @@
 // Your note looks like:   "25 Dec."  /  1. first task  /  2. second task  /  (blank)  /  10 to 11 - walk ...
 // The title is the date, the NUMBERED list is the work tasks, the time-blocks below are ignored.
 
-import { addDays, daysInMonth, key, YEAR } from './logic.js';
+import { addDays, daysInMonth, inYear, key, YEAR } from './logic.js';
 
 const NAMES = { jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7, sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11 };
 
@@ -62,11 +62,18 @@ export function targetDay(title, { today, sandbox, focus }) {
   return k >= addDays(today, -1) && k <= addDays(today, 1) ? k : null;
 }
 
-/** Validates what the browser extension sends us. */
+/** Same idea for a note we already know the date of (the extension tells us which calendar day it found it on). */
+export function targetForDate(dateKey, { today, sandbox, focus }) {
+  if (typeof dateKey !== 'string') return null;
+  if (sandbox) return dateKey === today ? focus : null;
+  return inYear(dateKey) && dateKey >= addDays(today, -1) && dateKey <= addDays(today, 1) ? dateKey : null;
+}
+
+/** Validates what the browser extension / the cloud gives us. */
 export function cleanPayload(p) {
   if (!p || typeof p !== 'object' || !Array.isArray(p.notes)) return [];
   return p.notes
     .filter((n) => n && typeof n.text === 'string' && n.text.length < 20000)
     .slice(0, 6)
-    .map((n) => ({ text: n.text }));
+    .map((n) => ({ text: n.text, ...(typeof n.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.date) ? { date: n.date } : {}) }));
 }

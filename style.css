@@ -70,6 +70,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 #crumbs button:hover { background: var(--red-soft); }
 #crumbs button.here { color: var(--ink); font-weight: 700; }
 #crumbs .sep { opacity: .5; }
+.syncbtn { position: relative; width: 40px; height: 40px; border-radius: 12px; font-size: 21px; color: var(--muted); }
+.syncbtn[hidden] { display: none; }
+.syncbtn:hover { background: var(--red-soft); }
+.syncbtn::after { content: ""; position: absolute; right: 6px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); border: 2px solid var(--bg); }
+.syncbtn.ok::after { background: var(--green); }
+.syncbtn.syncing::after { background: var(--amber); animation: pulse 1s ease-in-out infinite; }
+.syncbtn.offline::after { background: var(--amber); }
+.syncbtn.error::after { background: var(--red); }
+.steps { margin: 6px 0 10px; padding-left: 20px; font-size: 14px; color: var(--muted); line-height: 1.55; }
+.steps b, .steps a { color: var(--ink); }
+.steps li { margin-bottom: 3px; }
 .icon-btn { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; color: var(--muted); }
 .icon-btn:hover { background: var(--red-soft); }
 
@@ -299,7 +310,7 @@ dialog::backdrop { background: rgba(20, 14, 6, .5); backdrop-filter: blur(3px); 
 .trow2 { margin-bottom: 10px; }
 .trow { display: flex; gap: 8px; margin-bottom: 4px; }
 .subopt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); padding: 0 4px; flex-wrap: wrap; }
-.sheet input[type=text], .sheet input[type=number], .sheet textarea { width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.sheet input[type=text], .sheet input[type=password], .sheet input[type=number], .sheet textarea { width: 100%; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
 .sheet textarea { resize: vertical; min-height: 130px; }
 .sheet input[type=number] { width: 64px; text-align: center; }
 .subopt input[type=number] { width: 52px; padding: 4px 6px; font-size: 14px; border-radius: 8px; }

@@ -1,14 +1,22 @@
 <!doctype html>
 <meta charset="utf-8">
 <style>
-  body { font: 14px/1.45 system-ui, sans-serif; width: 280px; margin: 0; padding: 14px 16px; color: #2a2622; background: #fbf7ef; }
+  body { font: 14px/1.45 system-ui, sans-serif; width: 310px; margin: 0; padding: 14px 16px; color: #1b2b24; background: #eaf5ee; }
   h1 { font-size: 16px; margin: 0 0 8px; }
-  .ok { color: #1f9d63; font-weight: 700; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6b8176; margin: 14px 0 6px; }
+  .ok { color: #1a9a5f; font-weight: 700; }
   .bad { color: #d6372b; font-weight: 700; }
-  .muted { color: #8c8579; font-size: 12px; margin-top: 6px; }
-  a { display: inline-block; margin: 10px 10px 0 0; color: #2a2622; font-weight: 600; }
+  .muted { color: #6b8176; font-size: 12px; margin-top: 4px; }
+  a { color: #1b2b24; font-weight: 600; }
+  .links a { display: inline-block; margin: 8px 10px 0 0; }
+  label { display: block; font-size: 12px; color: #6b8176; margin-top: 8px; }
+  input { width: 100%; box-sizing: border-box; margin-top: 3px; padding: 7px 9px; border: 1px solid #d2e3d8; border-radius: 8px; font: inherit; background: #fff; }
+  button { margin-top: 10px; padding: 7px 14px; border: 0; border-radius: 8px; background: #1a9a5f; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button.alt { background: #fff; color: #1b2b24; border: 1px solid #d2e3d8; margin-left: 6px; }
 </style>
 <h1>2027 — Keep sync</h1>
 <div id="out">Checking…</div>
-<a href="https://keep.google.com" target="_blank">Open Keep</a><a href="https://deepops365.github.io/project-2027/" target="_blank">Open 2027</a>
+<div class="links"><a href="https://keep.google.com" target="_blank">Open Keep</a><a href="https://deepops365.github.io/project-2027/" target="_blank">Open 2027</a></div>
+<h2>Phone (optional)</h2>
+<div id="cloud"></div>
 <script src="popup.js"></script>

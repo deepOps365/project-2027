@@ -52,7 +52,9 @@
   function run() {
     const now = new Date();
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    const notes = [...scan(variants(now)), ...scan(variants(tomorrow))].map((text) => ({ text }));
+    const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const notes = [];
+    for (const d of [now, tomorrow]) for (const text of scan(variants(d))) notes.push({ date: iso(d), text });
     if (!notes.length) return;
     const sig = JSON.stringify(notes);
     if (sig === last) return; // nothing changed

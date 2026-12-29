@@ -1,5 +1,6 @@
 import * as L from './logic.js';
-import { parseNote, targetDay, cleanPayload } from './keep.js';
+import { parseNote, targetDay, targetForDate, cleanPayload } from './keep.js';
+import { createSync, DEFAULT_REPO } from './sync.js';
 
 // ---------------------------------------------------------------- storage
 const params = new URLSearchParams(location.search);
@@ -15,14 +16,15 @@ function load() {
     return L.defaults();
   }
 }
-function persist() {
+function persist({ sync = true } = {}) {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(data));
-    return true;
   } catch {
     toast("Couldn't save — storage is blocked or full. Export a backup in ⚙.");
     return false;
   }
+  if (sync) scheduleSync();
+  return true;
 }
 
 // ---------------------------------------------------------------- state
@@ -534,7 +536,7 @@ function openTaskSheet(id, editing = false) {
     </form>`;
     sheet.onclick = (e) => { if (e.target.closest('#tcancel')) openTaskSheet(id, false); };
     sheet.onsubmit = () => {
-      data = L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: editable ? sheet.querySelector('#te-name').value : undefined });
+      data = L.touchCfg(L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: editable ? sheet.querySelector('#te-name').value : undefined }));
       persist();
       render();
     };
@@ -570,17 +572,89 @@ function openTaskSheet(id, editing = false) {
   if (!sheet.open) sheet.showModal();
 }
 
+// ---------------------------------------------------------------- cloud sync
+// A private GitHub repo holds data.json (your calendar) and keep.json (today's Keep note, from the extension).
+const SYNC_KEY = FAKE_TODAY ? 'year2027.sync.test' : 'year2027.sync';
+const loadSyncCfg = () => {
+  try {
+    const c = JSON.parse(localStorage.getItem(SYNC_KEY) || 'null');
+    if (c && typeof c.token === 'string' && typeof c.repo === 'string') return c;
+  } catch {}
+  return null;
+};
+const saveSyncCfg = (c) => {
+  try { c ? localStorage.setItem(SYNC_KEY, JSON.stringify(c)) : localStorage.removeItem(SYNC_KEY); } catch {}
+};
+let syncCfg = loadSyncCfg();
+// (tests only) point at a local fake GitHub; real use always talks to api.github.com
+const apiOverride = FAKE_TODAY && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(params.get('syncapi') || '') ? params.get('syncapi') : null;
+const S = createSync();
+let syncState = { state: 'idle', at: 0, msg: '' };
+let syncing = false, syncDirty = false, syncTimer = 0;
+const cfgForCall = () => ({ ...syncCfg, ...(apiOverride ? { api: apiOverride } : {}) });
+
+function renderSyncBtn() {
+  const b = $('#syncbtn');
+  b.hidden = !syncCfg;
+  b.className = `syncbtn ${syncState.state}`;
+  const label = { idle: 'Cloud sync', syncing: 'Syncing…', ok: 'Synced', offline: 'Offline. Will retry.', error: 'Sync problem' }[syncState.state];
+  b.title = syncState.msg ? `${label}: ${syncState.msg}` : label;
+  b.setAttribute('aria-label', b.title);
+}
+function setSync(state, msg = '') {
+  syncState = { state, msg, at: state === 'ok' ? Date.now() : syncState.at };
+  renderSyncBtn();
+}
+function scheduleSync(ms = 2500) {
+  if (!syncCfg) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => runSync('change'), ms);
+}
+async function runSync(reason) {
+  if (!syncCfg) return;
+  if (syncing) { syncDirty = true; return; }
+  syncing = true;
+  setSync('syncing');
+  try {
+    const { merged } = await S.syncData(cfgForCall(), data);
+    // you may have ticked something while we were talking to GitHub: merge again so nothing is lost
+    const next = L.mergeData(data, merged);
+    if (JSON.stringify(L.toRemote(next)) !== JSON.stringify(L.toRemote(data))) {
+      data = next;
+      persist({ sync: false });
+      render();
+    }
+    if (JSON.stringify(L.toRemote(next)) !== JSON.stringify(L.toRemote(merged))) syncDirty = true;
+    const notes = await S.pullKeep(cfgForCall());
+    applyKeepNotes(Object.entries(notes).map(([date, n]) => ({ date, text: n.text })), { quiet: reason !== 'manual' });
+    setSync('ok');
+    if (reason === 'manual') toast('Synced.');
+  } catch (e) {
+    if (e.kind === 'offline') setSync('offline', e.message);
+    else setSync('error', e.message || 'Something went wrong.');
+    if (reason === 'manual' || reason === 'connect') toast(e.message || 'Sync failed.');
+  } finally {
+    syncing = false;
+    if (syncDirty) { syncDirty = false; scheduleSync(800); }
+  }
+}
+$('#syncbtn').addEventListener('click', () => (syncState.state === 'error' ? openSettings() : runSync('manual')));
+window.addEventListener('online', () => runSync('online'));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) runSync('open'); });
+setInterval(() => { if (!document.hidden) runSync('timer'); }, 90000);
+
 // ---------------------------------------------------------------- Google Keep
 // Automatic path: the Chrome extension (keep-extension/) watches Keep and posts today's note here.
 const subSig = (d, k, tid) => JSON.stringify(L.storeOf(d, isBeta()).subs[k]?.[tid] || []);
-function applyKeepNotes(rawNotes) {
+function applyKeepNotes(rawNotes, { quiet = false } = {}) {
   const kt = keepTask();
-  if (!kt) return;
+  if (!kt) return false;
   let next = data;
   const touched = [];
   for (const n of cleanPayload({ notes: rawNotes })) {
     const { title, items } = parseNote(n.text);
-    const target = targetDay(title, { today, sandbox: isBeta(), focus: view.focus });
+    const ctx = { today, sandbox: isBeta(), focus: view.focus };
+    const target = n.date ? targetForDate(n.date, ctx) : targetDay(title, ctx);
     if (!target || !items.length) continue;
     const before = subSig(next, target, kt.id);
     next = L.mergeSubs(next, target, kt.id, items, isBeta());
@@ -590,7 +664,8 @@ function applyKeepNotes(rawNotes) {
   data = next;
   persist();
   render();
-  toast(`Synced from Keep · ${touched.join(', ')}`);
+  if (!quiet) toast(`Synced from Keep · ${touched.join(', ')}`);
+  else toast(`Keep tasks added · ${touched.join(', ')}`);
   return true;
 }
 window.addEventListener('message', (e) => {
@@ -684,8 +759,22 @@ function openSettings() {
         .join('')}
       <p>Days 29–31 form a bonus <b>Week X</b>: win more than half its days. It doesn't count towards the month.</p>
       <h3>Beta data</h3><p>Beta mode keeps its own ticks, separate from your real calendar.</p><div class="srow"><button type="button" class="sbtn" id="clearbeta">Clear beta ticks</button></div>
+      <h3>Cloud sync</h3>
+      ${
+        syncCfg
+          ? `<p>☁ Connected to <b>${esc(syncCfg.repo)}</b>. ${syncState.state === 'ok' ? 'Last synced just now.' : syncState.state === 'error' ? esc(syncState.msg) : syncState.state === 'offline' ? 'Offline, will retry.' : ''} Your phone and laptop stay in step, and Keep tasks from your laptop reach this device.</p>
+             <div class="srow"><button type="button" class="sbtn" id="sy-now">Sync now</button><button type="button" class="sbtn danger" id="sy-off">Disconnect this device</button></div>`
+          : `<p>Keeps your phone and laptop in step, and brings your Keep tasks to your phone. It uses a <b>private</b> GitHub repo that only you can see. Do this once, on each device:</p>
+             <ol class="steps"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a>.</li>
+             <li>Repository access: <b>Only select repositories</b> → <b>${esc(DEFAULT_REPO.split('/')[1])}</b>. Permissions → <b>Contents: Read and write</b>. Expiry: the longest allowed.</li>
+             <li>Copy the token and paste it below.</li></ol>
+             <label class="fld">Repository<input type="text" id="sy-repo" value="${esc(DEFAULT_REPO)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+             <label class="fld">Token<input type="password" id="sy-token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+             <div class="srow" style="margin-top:10px"><button type="button" class="sbtn primary" id="sy-connect">Connect</button></div>
+             <p id="sy-msg" class="muted"></p>`
+      }
       <h3>Backup</h3>
-      <p>Everything lives in this browser only. Export now and then, so a cleared browser never costs you the year.</p>
+      <p>Export now and then as a safety copy, even with cloud sync on.</p>
       <div class="srow"><button type="button" class="sbtn" id="export">Export backup</button><button type="button" class="sbtn" id="import">Import…</button><button type="button" class="sbtn danger" id="reset">Erase all</button></div>
       <input type="file" id="file" accept="application/json,.json" hidden>
       <div class="foot"><button type="button" class="sbtn" id="cancel">Close</button>${editable ? '<button type="submit" class="sbtn primary" id="save">Save</button>' : ''}</div>
@@ -705,12 +794,16 @@ function openSettings() {
     if (t.dataset.rm !== undefined) { sync(); if (draft.length > 1) draft.splice(Number(t.dataset.rm), 1); paint(); }
     else if (t.id === 'addtask') { sync(); draft.push({ id: 'n' + Date.now().toString(36) + draft.length, text: '', icon: '✨', desc: '', sub: null }); paint(); sheet.querySelector(`input[data-i="${draft.length - 1}"]`)?.focus(); }
     else if (t.id === 'cancel') sheet.close();
+    else if (t.id === 'sy-now') { sheet.close(); runSync('manual'); }
+    else if (t.id === 'sy-off') { if (confirm('Stop syncing this device? Your data stays here and in the cloud repo.')) { syncCfg = null; saveSyncCfg(null); setSync('idle'); sheet.close(); toast('Disconnected.'); } }
+    else if (t.id === 'sy-connect') connectSync();
     else if (t.id === 'export') exportBackup();
     else if (t.id === 'import') sheet.querySelector('#file').click();
     else if (t.id === 'clearbeta') { data = L.clearBeta(data); persist(); sheet.close(); render(); toast('Beta ticks cleared.'); }
     else if (t.id === 'reset') {
       if (confirm('Erase every tick and setting on this device? This cannot be undone.')) {
-        data = L.defaults(); persist(); sheet.close(); view = { level: 'day', focus: L.focusFor(today) }; render(); toast('Erased. Fresh calendar.');
+        syncCfg = null; saveSyncCfg(null); setSync('idle');
+        data = L.defaults(); persist({ sync: false }); sheet.close(); view = { level: 'day', focus: L.focusFor(today) }; render(); toast('Erased on this device and sync turned off. The cloud copy is untouched.');
       }
     }
   };
@@ -739,11 +832,39 @@ function openSettings() {
       tasks: tasks.length ? tasks : data.tasks,
       rules: { dayMin: num('#r-day', r.dayMin), weekMin: num('#r-week', r.weekMin), monthMin: num('#r-month', r.monthMin), yearMin: num('#r-year', r.yearMin) },
     });
+    data = L.touchCfg(data);
     persist();
     render();
   };
-  sheet.onclose = null;
+  sheet.onkeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'sy-token') { e.preventDefault(); connectSync(); } };
+  sheet.onclose = () => { sheet.onkeydown = null; };
   sheet.showModal();
+}
+async function connectSync() {
+  const repo = sheet.querySelector('#sy-repo').value.trim();
+  const token = sheet.querySelector('#sy-token').value.trim();
+  const msg = sheet.querySelector('#sy-msg');
+  const btn = sheet.querySelector('#sy-connect');
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { msg.textContent = 'Repository should look like owner/name.'; return; }
+  if (token.length < 20) { msg.textContent = 'Paste the token you created on GitHub.'; return; }
+  btn.disabled = true;
+  msg.textContent = 'Checking…';
+  const cfg = { token, repo };
+  try {
+    const info = await S.check({ ...cfg, ...(apiOverride ? { api: apiOverride } : {}) });
+    if (!info.isPrivate) { msg.textContent = 'That repository is PUBLIC, so your data would be visible to everyone. Use a private one.'; btn.disabled = false; return; }
+    if (!info.canPush) { msg.textContent = 'The token can read but not write. Give it Contents: Read and write.'; btn.disabled = false; return; }
+  } catch (e) {
+    msg.textContent = e.message || 'Could not connect.';
+    btn.disabled = false;
+    return;
+  }
+  syncCfg = cfg;
+  saveSyncCfg(cfg);
+  sheet.close();
+  renderSyncBtn();
+  toast('Connected. Syncing…');
+  runSync('connect');
 }
 function exportBackup() {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -783,5 +904,7 @@ try { navigator.storage?.persist?.(); } catch {}
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
+renderSyncBtn();
+if (syncCfg) setTimeout(() => runSync('boot'), 400);
 // Tell the Keep extension (if installed) we're ready, so it can send the latest note straight away.
 window.postMessage({ source: '2027-app', type: 'ready' }, location.origin);

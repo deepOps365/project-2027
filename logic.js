@@ -105,8 +105,9 @@ export function defaults() {
     tasks: DEFAULT_TASKS.map((t) => ({ ...t, ...(t.sub ? { sub: { ...t.sub } } : {}) })),
     rules: { ...DEFAULT_RULES },
     log: {}, // manual ticks: { 'YYYY-MM-DD': [taskId, ...] }
-    subs: {}, // subtasks: { 'YYYY-MM-DD': { [taskId]: [{ id, text, done, src? }] } }
-    beta: emptyStore(), // practice data, thrown away when 2027 starts
+    subs: {}, // subtasks: { 'YYYY-MM-DD': { [taskId]: [{ id, text, done, ts, src?, del? }] } }
+    ts: { cfg: 0, tick: {} }, // last-change times, used to merge phone + laptop without losing anything
+    beta: emptyStore(), // practice data (never synced)
   };
 }
 
@@ -124,6 +125,7 @@ function normLog(rawLog) {
   }
   return log;
 }
+const RAW_SUBS_CAP = 60; // live subtasks (max 20) plus tombstones
 function normSubs(rawSubs) {
   const subs = {};
   if (rawSubs && typeof rawSubs === 'object') {
@@ -133,15 +135,29 @@ function normSubs(rawSubs) {
       for (const [tid, list] of Object.entries(byTask)) {
         if (!Array.isArray(list)) continue;
         const clean = list
-          .filter((s) => s && typeof s.id === 'string' && typeof s.text === 'string' && s.text.trim())
-          .slice(0, MAX_SUBS)
-          .map((s) => ({ id: s.id, text: s.text.trim().slice(0, 120), done: !!s.done, ...(s.src ? { src: String(s.src).slice(0, 12) } : {}) }));
+          .filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string' && x.text.trim())
+          .slice(0, RAW_SUBS_CAP)
+          .map((x) => ({
+            id: x.id,
+            text: x.text.trim().slice(0, 120),
+            done: !!x.done,
+            ts: Number.isFinite(Number(x.ts)) ? Number(x.ts) : 0,
+            ...(x.src ? { src: String(x.src).slice(0, 12) } : {}),
+            ...(x.del === 'u' || x.del === 'k' ? { del: x.del } : {}),
+          }));
         if (clean.length) out[tid] = clean;
       }
       if (Object.keys(out).length) subs[k] = out;
     }
   }
   return subs;
+}
+function normTs(raw) {
+  const tick = {};
+  if (raw && typeof raw.tick === 'object' && raw.tick) {
+    for (const [key, v] of Object.entries(raw.tick)) if (/^\d{4}-\d{2}-\d{2}\|[\w-]{1,40}$/.test(key) && Number.isFinite(Number(v)) && Number(v) > 0) tick[key] = Number(v);
+  }
+  return { cfg: raw && Number.isFinite(Number(raw.cfg)) ? Math.max(0, Number(raw.cfg)) : 0, tick };
 }
 
 export function normalize(raw) {
@@ -190,6 +206,7 @@ export function normalize(raw) {
     rules,
     log,
     subs: normSubs(raw.subs),
+    ts: normTs(raw.ts),
     beta: { log: normLog(b.log), subs: normSubs(b.subs) },
     ...(typeof raw.practice === 'boolean' ? { practice: raw.practice } : {}),
   };
@@ -210,15 +227,22 @@ export function setTaskMeta(data, id, { icon, desc, text } = {}) {
   };
 }
 
-// ---------- editing (all immutable; `sandbox` = practice data before 1 Jan) ----------
+// ---------- editing (all immutable; `sandbox` = the beta/practice copy) ----------
+// Real edits also stamp a time, so two devices can be merged later without losing anything.
 function edit(data, sandbox, fn) {
-  const src = sandbox ? data.beta || emptyStore() : data;
-  const next = fn({ log: { ...src.log }, subs: { ...src.subs } });
-  return sandbox ? { ...data, beta: next } : { ...data, log: next.log, subs: next.subs };
+  if (sandbox) {
+    const b = data.beta || emptyStore();
+    const next = fn({ log: { ...b.log }, subs: { ...b.subs }, tick: {} });
+    return { ...data, beta: { log: next.log, subs: next.subs } };
+  }
+  const next = fn({ log: { ...data.log }, subs: { ...data.subs }, tick: { ...(data.ts?.tick || {}) } });
+  return { ...data, log: next.log, subs: next.subs, ts: { cfg: data.ts?.cfg || 0, tick: next.tick } };
 }
 export const storeOf = (data, sandbox) => (sandbox ? data.beta || emptyStore() : data);
 export const hasBetaData = (data) => !!data.beta && (Object.keys(data.beta.log).length > 0 || Object.keys(data.beta.subs).length > 0);
 export const clearBeta = (data) => ({ ...data, beta: emptyStore() });
+/** Stamp "the checklist/rules changed now" (so it wins a sync). */
+export const touchCfg = (data, now = Date.now()) => ({ ...data, ts: { cfg: now, tick: data.ts?.tick || {} } });
 
 /**
  * Beta mode = a practice copy of the calendar: every day editable, nothing counts, separate data.
@@ -228,63 +252,137 @@ export const betaOn = (data, today) => (typeof data.practice === 'boolean' ? dat
 /** The checklist and the rules can be changed in beta mode, and any time before the year starts. */
 export const canEditSetup = (data, today) => betaOn(data, today) || today < FIRST_DAY;
 
-export function toggleTask(data, k, id, sandbox = false) {
+export function toggleTask(data, k, id, sandbox = false, now = Date.now()) {
   return edit(data, sandbox, (s) => {
     const cur = s.log[k] || [];
     const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
     if (next.length) s.log[k] = next;
     else delete s.log[k];
+    s.tick[`${k}|${id}`] = now;
     return s;
   });
 }
 
 const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const normText = (t) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[.,;:!\s]+$/, '').trim();
+export const normText = (t) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[.,;:!\s]+$/, '').trim();
+/** Subtasks you can see (deleted ones stay in the list as tombstones so a deletion can sync). */
+export const liveSubs = (list) => (list || []).filter((x) => !x.del);
 
 function setSubs(s, k, tid, list) {
+  let l = list;
+  if (l.length > RAW_SUBS_CAP) { // too many tombstones: drop the oldest ones
+    const dead = l.filter((x) => x.del).sort((a, b) => a.ts - b.ts);
+    const drop = new Set(dead.slice(0, l.length - RAW_SUBS_CAP));
+    l = l.filter((x) => !drop.has(x));
+  }
   const day = { ...(s.subs[k] || {}) };
-  if (list.length) day[tid] = list;
+  if (l.length) day[tid] = l;
   else delete day[tid];
   if (Object.keys(day).length) s.subs[k] = day;
   else delete s.subs[k];
   return s;
 }
-export function addSub(data, k, tid, text, sandbox = false, gen = newId) {
+export function addSub(data, k, tid, text, sandbox = false, gen = newId, now = Date.now()) {
   const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!t) return data;
   return edit(data, sandbox, (s) => {
-    const cur = s.subs[k]?.[tid] || [];
-    if (cur.length >= MAX_SUBS || cur.some((x) => normText(x.text) === normText(t))) return s;
-    return setSubs(s, k, tid, [...cur, { id: gen(), text: t, done: false }]);
+    const raw = s.subs[k]?.[tid] || [];
+    const live = liveSubs(raw);
+    if (live.length >= MAX_SUBS || live.some((x) => normText(x.text) === normText(t))) return s;
+    return setSubs(s, k, tid, [...raw, { id: gen(), text: t, done: false, ts: now }]);
   });
 }
-export function toggleSub(data, k, tid, sid, sandbox = false) {
-  return edit(data, sandbox, (s) => {
-    const cur = s.subs[k]?.[tid] || [];
-    return setSubs(s, k, tid, cur.map((x) => (x.id === sid ? { ...x, done: !x.done } : x)));
-  });
+export function toggleSub(data, k, tid, sid, sandbox = false, now = Date.now()) {
+  return edit(data, sandbox, (s) => setSubs(s, k, tid, (s.subs[k]?.[tid] || []).map((x) => (x.id === sid && !x.del ? { ...x, done: !x.done, ts: now } : x))));
 }
-export function removeSub(data, k, tid, sid, sandbox = false) {
-  return edit(data, sandbox, (s) => setSubs(s, k, tid, (s.subs[k]?.[tid] || []).filter((x) => x.id !== sid)));
+export function removeSub(data, k, tid, sid, sandbox = false, now = Date.now()) {
+  return edit(data, sandbox, (s) => setSubs(s, k, tid, (s.subs[k]?.[tid] || []).map((x) => (x.id === sid && !x.del ? { ...x, del: 'u', ts: now } : x))));
 }
 /**
  * Keep is the source of truth for WHAT the tasks are; this app is the source of truth for whether they're DONE.
  * New lines are added; lines you deleted in Keep disappear unless you already finished them; things you typed
- * here by hand are never touched.
+ * here by hand are never touched; and a line you removed here yourself does not come back.
  */
-export function mergeSubs(data, k, tid, items, sandbox = false, gen = newId) {
+export function mergeSubs(data, k, tid, items, sandbox = false, gen = newId, now = Date.now()) {
   const wanted = items.map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean).slice(0, MAX_SUBS);
   return edit(data, sandbox, (s) => {
     const cur = s.subs[k]?.[tid] || [];
     const keepSet = new Set(wanted.map(normText));
-    let next = cur.filter((x) => x.src !== 'keep' || x.done || keepSet.has(normText(x.text)));
-    const have = new Set(next.map((x) => normText(x.text)));
+    let changed = false;
+    let next = cur.map((x) => {
+      if (!x.del && x.src === 'keep' && !x.done && !keepSet.has(normText(x.text))) { changed = true; return { ...x, del: 'k', ts: now }; }
+      return x;
+    });
+    const userDeleted = new Set(next.filter((x) => x.del === 'u').map((x) => normText(x.text)));
+    const have = new Set(liveSubs(next).map((x) => normText(x.text)));
+    let live = liveSubs(next).length;
     for (const w of wanted) {
-      if (!have.has(normText(w)) && next.length < MAX_SUBS) { next = [...next, { id: gen(), text: w, done: false, src: 'keep' }]; have.add(normText(w)); }
+      const n = normText(w);
+      if (have.has(n) || userDeleted.has(n) || live >= MAX_SUBS) continue;
+      next = [...next, { id: gen(), text: w, done: false, src: 'keep', ts: now }];
+      have.add(n); live++; changed = true;
     }
-    const same = next.length === cur.length && next.every((x, i) => x === cur[i]);
-    return same ? s : setSubs(s, k, tid, next);
+    return changed ? setSubs(s, k, tid, next) : s;
   });
+}
+
+// ---------- syncing two devices ----------
+/** What goes to the cloud: everything real. Beta data and the beta switch stay on the device. */
+export const toRemote = (data) => ({ v: DATA_VERSION, tasks: data.tasks, rules: data.rules, log: data.log, subs: data.subs, ts: data.ts });
+
+function mergeSubLists(a, b) {
+  const byId = new Map();
+  for (const x of [...a, ...b]) {
+    const have = byId.get(x.id);
+    if (!have || x.ts > have.ts || (x.ts === have.ts && x.del && !have.del)) byId.set(x.id, x);
+  }
+  // order: the first list's order, then anything only the other had (oldest first)
+  const seen = new Set(a.map((x) => x.id));
+  const order = [...a.map((x) => x.id), ...b.filter((x) => !seen.has(x.id)).sort((p, q) => p.ts - q.ts).map((x) => x.id)];
+  let list = [...new Set(order)].map((id) => byId.get(id));
+  // two devices may have added the same line independently: keep one (a finished one, else the lowest id)
+  const keepFor = new Map();
+  for (const x of list.filter((y) => !y.del)) {
+    const n = normText(x.text);
+    const cur = keepFor.get(n);
+    if (!cur || (x.done && !cur.done) || (x.done === cur.done && x.id < cur.id)) keepFor.set(n, x);
+  }
+  list = list.filter((x) => x.del || keepFor.get(normText(x.text)) === x);
+  return list.slice(0, RAW_SUBS_CAP);
+}
+
+/**
+ * Merge a remote copy into the local one. Nothing is lost: every tick and every subtask carries a time and the
+ * newer change wins; deletions are remembered; the checklist/rules follow whichever side was edited last.
+ * Local beta data and the beta switch are kept as they are.
+ */
+export function mergeData(local, remote) {
+  const A = normalize(local);
+  const B = normalize(remote);
+  const out = { ...A };
+  // checklist + rules
+  if (B.ts.cfg > A.ts.cfg) { out.tasks = B.tasks; out.rules = B.rules; }
+  // manual ticks, one (day, task) at a time
+  const keys = new Set([...Object.keys(A.ts.tick), ...Object.keys(B.ts.tick)]);
+  for (const src of [A.log, B.log]) for (const [k, ids] of Object.entries(src)) for (const id of ids) keys.add(`${k}|${id}`);
+  const log = {}, tick = {};
+  for (const key of keys) {
+    const [k, id] = key.split('|');
+    const lt = A.ts.tick[key] || 0, rt = B.ts.tick[key] || 0;
+    const lon = !!A.log[k]?.includes(id), ron = !!B.log[k]?.includes(id);
+    const on = lt > rt ? lon : rt > lt ? ron : lon || ron; // equal times (old data): keep a tick if either side has it
+    if (Math.max(lt, rt) > 0) tick[key] = Math.max(lt, rt);
+    if (on) (log[k] ||= []).push(id);
+  }
+  // subtasks
+  const subs = {};
+  for (const k of new Set([...Object.keys(A.subs), ...Object.keys(B.subs)])) {
+    for (const tid of new Set([...Object.keys(A.subs[k] || {}), ...Object.keys(B.subs[k] || {})])) {
+      const list = mergeSubLists(A.subs[k]?.[tid] || [], B.subs[k]?.[tid] || []);
+      if (list.length) (subs[k] ||= {})[tid] = list;
+    }
+  }
+  return { ...out, log, subs, ts: { cfg: Math.max(A.ts.cfg, B.ts.cfg), tick } };
 }
 
 // ---------- the engine ----------
@@ -314,7 +412,7 @@ export function createEngine(data, today, { sandbox = false } = {}) {
   const total = data.tasks.length;
   const need = Math.max(1, Math.min(data.rules.dayMin, total));
 
-  const subs = (k, tid) => store.subs[k]?.[tid] || [];
+  const subs = (k, tid) => liveSubs(store.subs[k]?.[tid]);
   function subProgress(k, task) {
     const list = subs(k, task.id);
     const done = list.filter((s) => s.done).length;

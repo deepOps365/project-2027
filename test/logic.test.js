@@ -192,7 +192,7 @@ test('mergeSubs: adds new lines, drops removed-unfinished Keep lines, never touc
   d = L.toggleSub(d, k, 'work', alpha.id); // alpha done
   // Keep now has: beta (kept), delta (new). alpha + gamma were removed from Keep.
   d = L.mergeSubs(d, k, 'work', ['beta', 'delta'], false, gen);
-  const texts = d.subs[k].work.map((s) => s.text).sort();
+  const texts = L.liveSubs(d.subs[k].work).map((s) => s.text).sort();
   assert.deepEqual(texts, ['alpha', 'beta', 'delta', 'typed by hand']); // alpha kept (done), gamma dropped
   // re-merging the same list changes nothing (no churn, same ids)
   const again = L.mergeSubs(d, k, 'work', ['beta', 'delta'], false, gen);

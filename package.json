@@ -6,6 +6,6 @@
   "description": "2027 — a zoomable calendar you cross out. No build step.",
   "scripts": {
     "start": "node serve.js",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   }
 }
