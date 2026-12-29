@@ -160,7 +160,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .subadd { display: flex; gap: 8px; margin: 6px 0 4px; }
 .subadd input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
 .sbtn.sm { padding: 8px 14px; font-size: 14px; }
-.subfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); padding: 4px 0 2px; flex-wrap: wrap; }
+.subfoot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); padding: 4px 0 2px; flex-wrap: wrap; }
 .linkbtn { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; padding: 4px 0; }
 
 .msg { text-align: center; font-family: var(--hand); font-size: 22px; margin: 18px 6px 6px; min-height: 30px; }

@@ -142,7 +142,6 @@ function dayMessage(info) {
 
 function subBlock(t, k, editable) {
   const list = sub(k, t.id);
-  const p = eng.subProgress(k, t);
   const rows = list
     .map(
       (s) => `<li class="subrow"><button class="subtask ${s.done ? 'on' : ''}" data-sub="${s.id}" data-tid="${t.id}" ${editable ? '' : 'disabled'} aria-pressed="${s.done}">
@@ -150,11 +149,10 @@ function subBlock(t, k, editable) {
         ${editable ? `<button class="rm sm" data-subrm="${s.id}" data-tid="${t.id}" aria-label="Remove ${esc(s.text)}">✕</button>` : ''}</li>`
     )
     .join('');
-  const hint = list.length === 0 ? `Add today's tasks. Finish ${t.sub.min} and ${esc(t.text)} ticks itself.` : `${p.done} of ${p.need} needed · ${list.length} added`;
   return `<div class="subs">
     ${rows ? `<ul class="sublist">${rows}</ul>` : ''}
     ${editable ? `<form class="subadd" data-tid="${t.id}"><input type="text" maxlength="120" placeholder="Add a task…" enterkeyhint="done" autocomplete="off" aria-label="Add a task to ${esc(t.text)}"><button type="submit" class="sbtn sm">Add</button></form>` : ''}
-    <div class="subfoot"><span>${hint}</span>${editable && t.sub.keep ? '<button type="button" class="linkbtn" data-keepopen="1">Paste from Keep</button>' : ''}</div>
+    ${editable && t.sub.keep ? '<div class="subfoot"><button type="button" class="linkbtn" data-keepopen="1">Paste from Keep</button></div>' : ''}
   </div>`;
 }
 
