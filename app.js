@@ -530,13 +530,14 @@ function openTaskSheet(id, editing = false) {
       <h2>Edit task</h2>
       <label class="fld">Emoji<input type="text" id="te-icon" class="emoin" maxlength="16" value="${esc(t.icon || '')}" autocomplete="off"></label>
       ${editable ? `<label class="fld">Name<input type="text" id="te-name" maxlength="60" value="${esc(t.text)}" autocomplete="off"></label>` : ''}
+ ${editable && t.sub ? `<label class="fld">Subtasks that tick it off<input type="number" id="te-submin" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}"></label>` : ''}
       <label class="fld">Description<textarea id="te-desc" maxlength="${L.MAX_DESC}" rows="3" placeholder="One or two lines: what counts as done?">${esc(t.desc || '')}</textarea></label>
       ${editable ? '' : '<p>The checklist is locked for 2027. Emoji and description can always change; to rename it, turn on Beta mode in ⚙.</p>'}
       <div class="foot"><button type="button" class="sbtn" id="tcancel">Cancel</button><button type="submit" class="sbtn primary">Save</button></div>
     </form>`;
     sheet.onclick = (e) => { if (e.target.closest('#tcancel')) openTaskSheet(id, false); };
     sheet.onsubmit = () => {
-      data = L.touchCfg(L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: editable ? sheet.querySelector('#te-name').value : undefined }));
+      data = L.touchCfg(L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: editable ? sheet.querySelector('#te-name').value : undefined, subMin: editable && t.sub ? sheet.querySelector('#te-submin').value : undefined }));
       persist();
       render();
     };
@@ -733,67 +734,40 @@ function setBeta(on) {
 function openSettings() {
   const beta = isBeta();
   const editable = canEditSetup();
-  const draft = data.tasks.map((t) => ({ id: t.id, text: t.text, icon: t.icon || '✨', desc: t.desc || '', hue: t.hue, sub: t.sub ? { ...t.sub } : null }));
   const r = data.rules;
-  const rows = () =>
-    draft
-      .map((t, i) =>
-        editable
-          ? `<div class="trow2"><div class="trow"><input type="text" class="emoin" maxlength="16" value="${esc(t.icon)}" data-e="${i}" aria-label="Emoji for task ${i + 1}"><input type="text" maxlength="60" value="${esc(t.text)}" data-i="${i}" aria-label="Task ${i + 1}"><button class="rm" data-rm="${i}" aria-label="Remove task ${i + 1}" ${draft.length <= 1 ? 'disabled' : ''}>✕</button></div>
-          <input type="text" class="descin" maxlength="${L.MAX_DESC}" value="${esc(t.desc)}" data-d="${i}" placeholder="One or two lines: what counts as done?" aria-label="Description for task ${i + 1}">
-          <label class="subopt"><input type="checkbox" data-subon="${i}" ${t.sub ? 'checked' : ''}> has subtasks${t.sub ? ` · <input type="number" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}" data-submin="${i}" aria-label="Subtasks needed"> done wins it` : ''}</label></div>`
-          : `<div class="lrow"><span class="lemo">${esc(t.icon)}</span><span>${esc(t.text)}${t.desc ? `<small>${esc(t.desc)}</small>` : ''}${t.sub ? `<small>subtasks · ${t.sub.min} done wins it</small>` : ''}</span></div>`
-      )
-      .join('');
-  const paint = () => {
-    sheet.innerHTML = `<form class="sheet" method="dialog">
-      <h2>Settings</h2>
-      <label class="switch"><span><b>Beta mode</b><small>A practice copy of the calendar, to test or try something new. Every day is editable and nothing counts. Your real 2027 stays untouched.</small></span><input type="checkbox" id="betaToggle" role="switch" ${beta ? 'checked' : ''}></label>
-      ${editable ? '' : `<p class="betanote locked">🔒 The checklist and rules are fixed for 2027, so there are no daily decisions. Turn on Beta mode to change them.</p>`}
-      <h3>Daily checklist (${draft.length}/${L.MAX_TASKS})</h3>
-      <div id="trows">${rows()}</div>
-      ${editable ? `<button type="button" class="sbtn ghost" id="addtask" ${draft.length >= L.MAX_TASKS ? 'disabled' : ''}>+ Add a task</button>` : ''}
-      <h3>What it takes to win</h3>
-      ${[['day', 'Day', 'tasks done, out of your list', r.dayMin, L.MAX_TASKS], ['week', 'Week', 'days won, out of 7', r.weekMin, 7], ['month', 'Month', 'weeks won, out of 4', r.monthMin, 4], ['year', 'Year', 'months won, out of 12', r.yearMin, 12]]
-        .map(([id, name, hint, val, max]) => `<div class="rule"><span>${name}<small>${hint}</small></span>${editable ? `<input type="number" id="r-${id}" min="1" max="${max}" value="${val}">` : `<b class="rval">${val}</b>`}</div>`)
-        .join('')}
-      <p>Days 29–31 form a bonus <b>Week X</b>: win more than half its days. It doesn't count towards the month.</p>
-      <h3>Beta data</h3><p>Beta mode keeps its own ticks, separate from your real calendar.</p><div class="srow"><button type="button" class="sbtn" id="clearbeta">Clear beta ticks</button></div>
-      <h3>Cloud sync</h3>
-      ${
-        syncCfg
-          ? `<p>☁ Connected to <b>${esc(syncCfg.repo)}</b>. ${syncState.state === 'ok' ? 'Last synced just now.' : syncState.state === 'error' ? esc(syncState.msg) : syncState.state === 'offline' ? 'Offline, will retry.' : ''} Your phone and laptop stay in step, and Keep tasks from your laptop reach this device.</p>
-             <div class="srow"><button type="button" class="sbtn" id="sy-now">Sync now</button><button type="button" class="sbtn danger" id="sy-off">Disconnect this device</button></div>`
-          : `<p>Keeps your phone and laptop in step, and brings your Keep tasks to your phone. It uses a <b>private</b> GitHub repo that only you can see. Do this once, on each device:</p>
-             <ol class="steps"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a>.</li>
-             <li>Repository access: <b>Only select repositories</b> → <b>${esc(DEFAULT_REPO.split('/')[1])}</b>. Permissions → <b>Contents: Read and write</b>. Expiry: the longest allowed.</li>
-             <li>Copy the token and paste it below.</li></ol>
-             <label class="fld">Repository<input type="text" id="sy-repo" value="${esc(DEFAULT_REPO)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-             <label class="fld">Token<input type="password" id="sy-token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-             <div class="srow" style="margin-top:10px"><button type="button" class="sbtn primary" id="sy-connect">Connect</button></div>
-             <p id="sy-msg" class="muted"></p>`
-      }
-      <h3>Backup</h3>
-      <p>Export now and then as a safety copy, even with cloud sync on.</p>
-      <div class="srow"><button type="button" class="sbtn" id="export">Export backup</button><button type="button" class="sbtn" id="import">Import…</button><button type="button" class="sbtn danger" id="reset">Erase all</button></div>
-      <input type="file" id="file" accept="application/json,.json" hidden>
-      <div class="foot"><button type="button" class="sbtn" id="cancel">Close</button>${editable ? '<button type="submit" class="sbtn primary" id="save">Save</button>' : ''}</div>
-    </form>`;
-  };
-  const sync = () => {
-    if (!editable) return;
-    sheet.querySelectorAll('input[data-i]').forEach((el) => (draft[Number(el.dataset.i)].text = el.value));
-    sheet.querySelectorAll('input[data-e]').forEach((el) => (draft[Number(el.dataset.e)].icon = el.value));
-    sheet.querySelectorAll('input[data-d]').forEach((el) => (draft[Number(el.dataset.d)].desc = el.value));
-    sheet.querySelectorAll('input[data-submin]').forEach((el) => { const t = draft[Number(el.dataset.submin)]; if (t.sub) t.sub.min = Math.max(1, Math.min(L.MAX_SUBS, Number(el.value) || 3)); });
-  };
-  paint();
+  const rules = [['day', 'Day', 'tasks done, out of your list', r.dayMin, L.MAX_TASKS], ['week', 'Week', 'days won, out of 7', r.weekMin, 7], ['month', 'Month', 'weeks won, out of 4', r.monthMin, 4], ['year', 'Year', 'months won, out of 12', r.yearMin, 12]];
+  sheet.innerHTML = `<form class="sheet" method="dialog">
+    <h2>Settings</h2>
+    <h3>What it takes to win</h3>
+    ${rules.map(([id, name, hint, val, max]) => `<div class="rule"><span>${name}<small>${hint}</small></span>${editable ? `<input type="number" id="r-${id}" min="1" max="${max}" value="${val}">` : `<b class="rval">${val}</b>`}</div>`).join('')}
+    <p>Days 29–31 form a bonus <b>Week X</b>: win more than half its days. It doesn't count towards the month.</p>
+    ${editable ? '' : '<p class="betanote locked">🔒 Fixed for 2027, so there are no daily decisions. Turn on Beta mode at the bottom to change them.</p>'}
+    <h3>Cloud sync</h3>
+    ${
+      syncCfg
+        ? `<p>☁ Connected to <b>${esc(syncCfg.repo)}</b>. ${syncState.state === 'ok' ? 'Last synced just now.' : syncState.state === 'error' ? esc(syncState.msg) : syncState.state === 'offline' ? 'Offline, will retry.' : ''} Your phone and laptop stay in step, and Keep tasks from your laptop reach this device.</p>
+           <div class="srow"><button type="button" class="sbtn" id="sy-now">Sync now</button><button type="button" class="sbtn danger" id="sy-off">Disconnect this device</button></div>`
+        : `<p>Keeps your phone and laptop in step, and brings your Keep tasks to your phone. It uses a <b>private</b> GitHub repo that only you can see. Do this once, on each device:</p>
+           <ol class="steps"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a>.</li>
+           <li>Repository access: <b>Only select repositories</b> → <b>${esc(DEFAULT_REPO.split('/')[1])}</b>. Permissions → <b>Contents: Read and write</b>. Expiry: the longest allowed.</li>
+           <li>Copy the token and paste it below.</li></ol>
+           <label class="fld">Repository<input type="text" id="sy-repo" value="${esc(DEFAULT_REPO)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+           <label class="fld">Token<input type="password" id="sy-token" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+           <div class="srow" style="margin-top:10px"><button type="button" class="sbtn primary" id="sy-connect">Connect</button></div>
+           <p id="sy-msg" class="muted"></p>`
+    }
+    <h3>Backup</h3>
+    <p>Export now and then as a safety copy, even with cloud sync on.</p>
+    <div class="srow"><button type="button" class="sbtn" id="export">Export backup</button><button type="button" class="sbtn" id="import">Import…</button><button type="button" class="sbtn danger" id="reset">Erase all</button></div>
+    <input type="file" id="file" accept="application/json,.json" hidden>
+    <label class="switch plain"><b>Beta mode</b><input type="checkbox" id="betaToggle" role="switch" ${beta ? 'checked' : ''}></label>
+    ${L.hasBetaData(data) ? '<div class="srow" style="margin-top:8px"><button type="button" class="sbtn" id="clearbeta">Clear beta ticks</button></div>' : ''}
+    <div class="foot"><button type="button" class="sbtn" id="cancel">Close</button>${editable ? '<button type="submit" class="sbtn primary" id="save">Save</button>' : ''}</div>
+  </form>`;
   sheet.onclick = (e) => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.rm !== undefined) { sync(); if (draft.length > 1) draft.splice(Number(t.dataset.rm), 1); paint(); }
-    else if (t.id === 'addtask') { sync(); draft.push({ id: 'n' + Date.now().toString(36) + draft.length, text: '', icon: '✨', desc: '', sub: null }); paint(); sheet.querySelector(`input[data-i="${draft.length - 1}"]`)?.focus(); }
-    else if (t.id === 'cancel') sheet.close();
+    if (t.id === 'cancel') sheet.close();
     else if (t.id === 'sy-now') { sheet.close(); runSync('manual'); }
     else if (t.id === 'sy-off') { if (confirm('Stop syncing this device? Your data stays here and in the cloud repo.')) { syncCfg = null; saveSyncCfg(null); setSync('idle'); sheet.close(); toast('Disconnected.'); } }
     else if (t.id === 'sy-connect') connectSync();
@@ -809,7 +783,6 @@ function openSettings() {
   };
   sheet.onchange = (e) => {
     if (e.target.id === 'betaToggle') { const on = e.target.checked; sheet.close(); setBeta(on); return; }
-    if (e.target.dataset.subon !== undefined) { sync(); const t = draft[Number(e.target.dataset.subon)]; t.sub = e.target.checked ? { min: 3, keep: false } : null; paint(); return; }
     if (e.target.id !== 'file' || !e.target.files[0]) return;
     e.target.files[0].text().then((txt) => {
       try {
@@ -821,17 +794,8 @@ function openSettings() {
   };
   sheet.onsubmit = () => {
     if (!editable) return;
-    sync();
-    const withText = draft.filter((t) => t.text.trim());
-    // the first task with subtasks receives Keep notes
-    const firstSub = withText.find((t) => t.sub);
-    const tasks = withText.map((t) => ({ id: t.id, text: t.text.trim(), icon: t.icon, desc: t.desc, ...(typeof t.hue === 'number' ? { hue: t.hue } : {}), ...(t.sub ? { sub: { min: t.sub.min, keep: t === firstSub } } : {}) }));
     const num = (id, fb) => Number(sheet.querySelector(id)?.value) || fb;
-    data = L.normalize({
-      ...data,
-      tasks: tasks.length ? tasks : data.tasks,
-      rules: { dayMin: num('#r-day', r.dayMin), weekMin: num('#r-week', r.weekMin), monthMin: num('#r-month', r.monthMin), yearMin: num('#r-year', r.yearMin) },
-    });
+    data = L.normalize({ ...data, rules: { dayMin: num('#r-day', r.dayMin), weekMin: num('#r-week', r.weekMin), monthMin: num('#r-month', r.monthMin), yearMin: num('#r-year', r.yearMin) } });
     data = L.touchCfg(data);
     persist();
     render();

@@ -352,3 +352,13 @@ test('beta data stays separate from the real calendar and survives toggling the 
   assert.deepEqual(d.log, {});
   assert.deepEqual(L.normalize(JSON.parse(JSON.stringify(d))).beta.log['2027-03-10'], ['sleep']);
 });
+
+test('setTaskMeta can change how many subtasks tick a task (and ignores tasks without subtasks)', () => {
+  const d = L.defaults();
+  const e = L.setTaskMeta(d, 'work', { subMin: '4' });
+  assert.equal(e.tasks.find((x) => x.id === 'work').sub.min, 4);
+  assert.equal(e.tasks.find((x) => x.id === 'work').sub.keep, true);
+  assert.equal(L.setTaskMeta(d, 'work', { subMin: 999 }).tasks.find((x) => x.id === 'work').sub.min, L.MAX_SUBS);
+  assert.equal(L.setTaskMeta(d, 'sleep', { subMin: 4 }).tasks.find((x) => x.id === 'sleep').sub, undefined);
+  assert.equal(d.tasks.find((x) => x.id === 'work').sub.min, 3);
+});

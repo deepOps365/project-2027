@@ -213,7 +213,7 @@ export function normalize(raw) {
 }
 
 /** Edit how a task looks: emoji and description (always allowed), and its name (the caller decides when). */
-export function setTaskMeta(data, id, { icon, desc, text } = {}) {
+export function setTaskMeta(data, id, { icon, desc, text, subMin } = {}) {
   return {
     ...data,
     tasks: data.tasks.map((t) => {
@@ -222,6 +222,7 @@ export function setTaskMeta(data, id, { icon, desc, text } = {}) {
       if (icon !== undefined) next.icon = cleanIcon(icon, t.icon);
       if (desc !== undefined) next.desc = String(desc).trim().slice(0, MAX_DESC);
       if (text !== undefined && String(text).trim()) next.text = String(text).trim().slice(0, 60);
+      if (subMin !== undefined && t.sub) next.sub = { ...t.sub, min: clampInt(subMin, 1, MAX_SUBS, t.sub.min) };
       return next;
     }),
   };
