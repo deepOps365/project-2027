@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "2027 — Keep sync",
+  "version": "1.0.0",
+  "description": "Watches Google Keep and sends today's dated note to your 2027 calendar as Work tasks, as you type.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://keep.google.com/*",
+    "https://deepops365.github.io/project-2027/*",
+    "http://localhost:2027/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://keep.google.com/*"],
+      "js": ["keep_content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://deepops365.github.io/project-2027/*", "http://localhost:2027/*"],
+      "js": ["app_bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "2027 Keep sync", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" } },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "year-2027",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "2027 — a zoomable calendar you cross out. No build step.",
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node --test test/"
+  }
+}

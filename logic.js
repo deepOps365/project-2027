@@ -1,0 +1,342 @@
+// 2027 — pure logic. No DOM, no storage. Everything (win/loss at every level) is
+// DERIVED from what was ticked on which day, so editing a tick fixes everything above it.
+//
+// Vocabulary: internally a level is 'crossed' (= a WIN, shown as W + green tick) or
+// 'lost' (= a LOSS, shown as L + red cross). 'open' = in progress, 'future' = not started.
+
+export const YEAR = 2027;
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const MON3 = MONTHS.map((m) => m.slice(0, 3));
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const LEVELS = ['day', 'week', 'month', 'year'];
+
+// The fixed daily checklist. "Work" has subtasks: today's work items; `min` of them done = Work is done.
+export const DEFAULT_TASKS = [
+  { id: 'sleep', text: 'Sleep (7.5–8 hrs minimum)' },
+  { id: 'health', text: 'Health (walk, meditation or gym)' },
+  { id: 'reading', text: 'Reading (1 page, Daily Stoic)' },
+  { id: 'gk', text: 'GK / Current affairs (daily updates)' },
+  { id: 'learning', text: 'Learning (DevOps or a new skill)' },
+  { id: 'work', text: 'Work', sub: { min: 3, keep: true } },
+  { id: 'screen', text: 'Screen time (under 4 hrs)' },
+  { id: 'abstain', text: 'Abstinence (self-control)' },
+];
+export const DEFAULT_RULES = { dayMin: 5, weekMin: 4, monthMin: 3, yearMin: 9 };
+export const MAX_TASKS = 8;
+export const MAX_SUBS = 20;
+export const DATA_VERSION = 2;
+
+// ---------- dates (ISO 'YYYY-MM-DD' strings sort correctly as text) ----------
+const pad = (n) => String(n).padStart(2, '0');
+export const key = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`; // m is 0-based
+export function parseKey(k) {
+  const [y, m, d] = k.split('-').map(Number);
+  return { y, m: m - 1, d };
+}
+export const todayKey = (date = new Date()) => key(date.getFullYear(), date.getMonth(), date.getDate());
+export const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+export function addDays(k, n) {
+  const { y, m, d } = parseKey(k);
+  const dt = new Date(y, m, d + n);
+  return key(dt.getFullYear(), dt.getMonth(), dt.getDate());
+}
+export function weekdayOf(k) {
+  const { y, m, d } = parseKey(k);
+  return new Date(y, m, d).getDay();
+}
+export function daysBetween(a, b) {
+  const pa = parseKey(a), pb = parseKey(b);
+  return Math.round((Date.UTC(pb.y, pb.m, pb.d) - Date.UTC(pa.y, pa.m, pa.d)) / 86400000);
+}
+export const FIRST_DAY = key(YEAR, 0, 1);
+export const LAST_DAY = key(YEAR, 11, 31);
+export const clampKey = (k) => (k < FIRST_DAY ? FIRST_DAY : k > LAST_DAY ? LAST_DAY : k);
+export const inYear = (k) => k >= FIRST_DAY && k <= LAST_DAY;
+
+// Weeks are always 7 days: days 1-7, 8-14, 15-21, 22-28 are Weeks 1-4 of the month.
+// Days 29-31 (when the month has them) form a short bonus "Week X". It can be won
+// (more than half its days) but does not count towards the month's "3 of 4 weeks".
+export const EXTRA = 4;
+export const hasExtra = (m) => daysInMonth(YEAR, m) > 28;
+export const weekIndex = (dayOfMonth) => (dayOfMonth > 28 ? EXTRA : Math.floor((dayOfMonth - 1) / 7));
+export const weekLabel = (w) => (w === EXTRA ? 'Week X' : `Week ${w + 1}`);
+export function weekRange(m, w) {
+  const start = w * 7 + 1;
+  const end = w === EXTRA ? daysInMonth(YEAR, m) : start + 6;
+  return { start, end };
+}
+export function weekDays(m, w) {
+  const { start, end } = weekRange(m, w);
+  const out = [];
+  for (let d = start; d <= end; d++) out.push(key(YEAR, m, d));
+  return out;
+}
+/** Every week in calendar order, including bonus Week X's. Used for prev/next navigation. */
+export function weekList() {
+  const out = [];
+  for (let m = 0; m < 12; m++) {
+    for (let w = 0; w < 4; w++) out.push({ m, w });
+    if (hasExtra(m)) out.push({ m, w: EXTRA });
+  }
+  return out;
+}
+
+// ---------- data shape ----------
+const emptyStore = () => ({ log: {}, subs: {} });
+
+export function defaults() {
+  return {
+    v: DATA_VERSION,
+    tasks: DEFAULT_TASKS.map((t) => ({ ...t, sub: t.sub ? { ...t.sub } : undefined })),
+    rules: { ...DEFAULT_RULES },
+    log: {}, // manual ticks: { 'YYYY-MM-DD': [taskId, ...] }
+    subs: {}, // subtasks: { 'YYYY-MM-DD': { [taskId]: [{ id, text, done, src? }] } }
+    beta: emptyStore(), // practice data, thrown away when 2027 starts
+  };
+}
+
+const clampInt = (v, lo, hi, fallback) => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
+};
+
+function normLog(rawLog) {
+  const log = {};
+  if (rawLog && typeof rawLog === 'object') {
+    for (const [k, ids] of Object.entries(rawLog)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(ids) && ids.length) log[k] = [...new Set(ids.filter((x) => typeof x === 'string'))];
+    }
+  }
+  return log;
+}
+function normSubs(rawSubs) {
+  const subs = {};
+  if (rawSubs && typeof rawSubs === 'object') {
+    for (const [k, byTask] of Object.entries(rawSubs)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !byTask || typeof byTask !== 'object') continue;
+      const out = {};
+      for (const [tid, list] of Object.entries(byTask)) {
+        if (!Array.isArray(list)) continue;
+        const clean = list
+          .filter((s) => s && typeof s.id === 'string' && typeof s.text === 'string' && s.text.trim())
+          .slice(0, MAX_SUBS)
+          .map((s) => ({ id: s.id, text: s.text.trim().slice(0, 120), done: !!s.done, ...(s.src ? { src: String(s.src).slice(0, 12) } : {}) }));
+        if (clean.length) out[tid] = clean;
+      }
+      if (Object.keys(out).length) subs[k] = out;
+    }
+  }
+  return subs;
+}
+
+export function normalize(raw) {
+  const base = defaults();
+  if (!raw || typeof raw !== 'object') return base;
+  const log = normLog(raw.log);
+  // v1 (the first 6 placeholder tasks) is migrated: keep any ticks, adopt the fixed checklist.
+  if (raw.v !== DATA_VERSION) return { ...base, log };
+
+  let keepSeen = false;
+  const tasks = Array.isArray(raw.tasks)
+    ? raw.tasks
+        .filter((t) => t && typeof t.id === 'string' && typeof t.text === 'string' && t.text.trim())
+        .slice(0, MAX_TASKS)
+        .map((t) => {
+          const task = { id: t.id, text: t.text.trim().slice(0, 60) };
+          if (t.sub && typeof t.sub === 'object') {
+            const keep = !!t.sub.keep && !keepSeen;
+            if (keep) keepSeen = true;
+            task.sub = { min: clampInt(t.sub.min, 1, MAX_SUBS, 3), keep };
+          }
+          return task;
+        })
+    : base.tasks;
+  const r = raw.rules || {};
+  const rules = {
+    dayMin: clampInt(r.dayMin, 1, MAX_TASKS, DEFAULT_RULES.dayMin),
+    weekMin: clampInt(r.weekMin, 1, 7, DEFAULT_RULES.weekMin),
+    monthMin: clampInt(r.monthMin, 1, 4, DEFAULT_RULES.monthMin),
+    yearMin: clampInt(r.yearMin, 1, 12, DEFAULT_RULES.yearMin),
+  };
+  const b = raw.beta && typeof raw.beta === 'object' ? raw.beta : {};
+  return {
+    v: DATA_VERSION,
+    tasks: tasks.length ? tasks : base.tasks,
+    rules,
+    log,
+    subs: normSubs(raw.subs),
+    beta: { log: normLog(b.log), subs: normSubs(b.subs) },
+  };
+}
+
+// ---------- editing (all immutable; `sandbox` = practice data before 1 Jan) ----------
+function edit(data, sandbox, fn) {
+  const src = sandbox ? data.beta || emptyStore() : data;
+  const next = fn({ log: { ...src.log }, subs: { ...src.subs } });
+  return sandbox ? { ...data, beta: next } : { ...data, log: next.log, subs: next.subs };
+}
+export const storeOf = (data, sandbox) => (sandbox ? data.beta || emptyStore() : data);
+export const hasBetaData = (data) => !!data.beta && (Object.keys(data.beta.log).length > 0 || Object.keys(data.beta.subs).length > 0);
+export const clearBeta = (data) => ({ ...data, beta: emptyStore() });
+
+export function toggleTask(data, k, id, sandbox = false) {
+  return edit(data, sandbox, (s) => {
+    const cur = s.log[k] || [];
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    if (next.length) s.log[k] = next;
+    else delete s.log[k];
+    return s;
+  });
+}
+
+const newId = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const normText = (t) => t.toLowerCase().replace(/\s+/g, ' ').replace(/[.,;:!\s]+$/, '').trim();
+
+function setSubs(s, k, tid, list) {
+  const day = { ...(s.subs[k] || {}) };
+  if (list.length) day[tid] = list;
+  else delete day[tid];
+  if (Object.keys(day).length) s.subs[k] = day;
+  else delete s.subs[k];
+  return s;
+}
+export function addSub(data, k, tid, text, sandbox = false, gen = newId) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!t) return data;
+  return edit(data, sandbox, (s) => {
+    const cur = s.subs[k]?.[tid] || [];
+    if (cur.length >= MAX_SUBS || cur.some((x) => normText(x.text) === normText(t))) return s;
+    return setSubs(s, k, tid, [...cur, { id: gen(), text: t, done: false }]);
+  });
+}
+export function toggleSub(data, k, tid, sid, sandbox = false) {
+  return edit(data, sandbox, (s) => {
+    const cur = s.subs[k]?.[tid] || [];
+    return setSubs(s, k, tid, cur.map((x) => (x.id === sid ? { ...x, done: !x.done } : x)));
+  });
+}
+export function removeSub(data, k, tid, sid, sandbox = false) {
+  return edit(data, sandbox, (s) => setSubs(s, k, tid, (s.subs[k]?.[tid] || []).filter((x) => x.id !== sid)));
+}
+/**
+ * Keep is the source of truth for WHAT the tasks are; this app is the source of truth for whether they're DONE.
+ * New lines are added; lines you deleted in Keep disappear unless you already finished them; things you typed
+ * here by hand are never touched.
+ */
+export function mergeSubs(data, k, tid, items, sandbox = false, gen = newId) {
+  const wanted = items.map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean).slice(0, MAX_SUBS);
+  return edit(data, sandbox, (s) => {
+    const cur = s.subs[k]?.[tid] || [];
+    const keepSet = new Set(wanted.map(normText));
+    let next = cur.filter((x) => x.src !== 'keep' || x.done || keepSet.has(normText(x.text)));
+    const have = new Set(next.map((x) => normText(x.text)));
+    for (const w of wanted) {
+      if (!have.has(normText(w)) && next.length < MAX_SUBS) { next = [...next, { id: gen(), text: w, done: false, src: 'keep' }]; have.add(normText(w)); }
+    }
+    const same = next.length === cur.length && next.every((x, i) => x === cur[i]);
+    return same ? s : setSubs(s, k, tid, next);
+  });
+}
+
+// ---------- the engine ----------
+function aggregate(kind, children, min, extra) {
+  const need = Math.min(min, children.length);
+  let crossed = 0, lost = 0, open = 0, future = 0;
+  for (const c of children) {
+    if (c.state === 'crossed') crossed++;
+    else if (c.state === 'lost') lost++;
+    else if (c.state === 'open') open++;
+    else future++;
+  }
+  let state;
+  if (crossed >= need) state = 'crossed';
+  else if (crossed + open + future < need) state = 'lost';
+  else if (crossed + lost + open > 0) state = 'open';
+  else state = 'future';
+  return { kind, ...extra, children, crossed, lost, open, future, need, count: children.length, state };
+}
+
+/**
+ * sandbox=true is the beta/practice mode: every day of 2027 can be edited, nothing is ever "lost",
+ * and the practice ticks live in `data.beta` (wiped on 1 Jan).
+ */
+export function createEngine(data, today, { sandbox = false } = {}) {
+  const store = storeOf(data, sandbox);
+  const total = data.tasks.length;
+  const need = Math.max(1, Math.min(data.rules.dayMin, total));
+
+  const subs = (k, tid) => store.subs[k]?.[tid] || [];
+  function subProgress(k, task) {
+    const list = subs(k, task.id);
+    const done = list.filter((s) => s.done).length;
+    return { list, done, count: list.length, need: Math.min(task.sub?.min || 1, list.length) };
+  }
+  // Which tasks count as done on day k. A task with subtasks is done automatically once enough of them
+  // are done; a manual tick only counts for such a task while it has no subtasks at all.
+  function doneIds(k) {
+    const ids = new Set(store.log[k] || []);
+    for (const t of data.tasks) {
+      if (!t.sub) continue;
+      const p = subProgress(k, t);
+      if (p.count > 0) {
+        if (p.done >= p.need) ids.add(t.id);
+        else ids.delete(t.id);
+      }
+    }
+    return new Set(data.tasks.filter((t) => ids.has(t.id)).map((t) => t.id));
+  }
+
+  function day(k) {
+    if (sandbox) {
+      const ids = inYear(k) ? doneIds(k) : new Set();
+      const done = ids.size;
+      return { kind: 'day', key: k, done, need, total, doneIds: ids, state: done >= need ? 'crossed' : 'future', isToday: false, isPast: false, isFuture: false, editable: inYear(k) };
+    }
+    const isFuture = k > today;
+    const ids = isFuture ? new Set() : doneIds(k);
+    const done = ids.size;
+    let state;
+    if (isFuture) state = 'future';
+    else if (done >= need) state = 'crossed';
+    else if (k < today) state = 'lost';
+    else state = 'open';
+    return {
+      kind: 'day', key: k, done, need, total, doneIds: ids, state,
+      isToday: k === today, isPast: k < today, isFuture,
+      editable: k <= today && k >= addDays(today, -1) && inYear(k), // today + yesterday
+    };
+  }
+  const bonusNeed = (n) => Math.max(1, Math.ceil(n / 2));
+  function week(m, w) {
+    const days = weekDays(m, w).map(day);
+    return w === EXTRA
+      ? aggregate('week', days, bonusNeed(days.length), { m, w, bonus: true })
+      : aggregate('week', days, data.rules.weekMin, { m, w, bonus: false });
+  }
+  function month(m) {
+    const agg = aggregate('month', [0, 1, 2, 3].map((w) => week(m, w)), data.rules.monthMin, { m });
+    agg.extra = hasExtra(m) ? week(m, EXTRA) : null;
+    return agg;
+  }
+  const year = () => aggregate('year', MONTHS.map((_, m) => month(m)), data.rules.yearMin, {});
+
+  function streaks() {
+    const last = sandbox ? LAST_DAY : today > LAST_DAY ? LAST_DAY : today;
+    if (last < FIRST_DAY) return { current: 0, best: 0, daysCrossed: 0, daysLost: 0 };
+    let run = 0, best = 0, daysCrossed = 0, daysLost = 0;
+    for (let k = FIRST_DAY; k <= last; k = addDays(k, 1)) {
+      const s = day(k).state;
+      if (s === 'crossed') { run++; daysCrossed++; best = Math.max(best, run); }
+      else if (s === 'open') { /* today still pending: keep the chain alive */ }
+      else { run = 0; if (s === 'lost') daysLost++; }
+    }
+    return { current: sandbox ? best : run, best, daysCrossed, daysLost };
+  }
+
+  return { need, total, sandbox, subs, subProgress, doneIds, day, week, month, year, streaks };
+}
+
+export function focusFor(today) {
+  return clampKey(today);
+}

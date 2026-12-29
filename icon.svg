@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#fbf7ef"/>
+  <text x="256" y="300" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="128" fill="#2a2622">2027</text>
+  <path d="M150 346 C176 366 196 388 214 418" fill="none" stroke="#1f9d63" stroke-width="30" stroke-linecap="round"/>
+  <path d="M214 418 C248 350 304 292 366 250" fill="none" stroke="#1f9d63" stroke-width="30" stroke-linecap="round"/>
+</svg>
