@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION when you change any file so phones pick up the update.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `year2027-${VERSION}`;
 const FILES = ['./', 'index.html', 'app.js', 'logic.js', 'keep.js', 'sync.js', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 

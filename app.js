@@ -902,6 +902,14 @@ render();
 }
 try { navigator.storage?.persist?.(); } catch {}
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  // When an update takes over, reload once so you're not left on the old version until the next time you open the app.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return; // first ever install: nothing to refresh
+    reloaded = true;
+    if (!sheet.open) location.reload();
+  });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 renderSyncBtn();
