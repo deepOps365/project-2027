@@ -534,7 +534,6 @@ function openTaskSheet(id, editing = false) {
   const auto = !!(p && p.count > 0);
   const st = eng.taskStats(id, k);
   const canTick = info.editable && !auto;
-  const beta = isBeta();
   const editable = canEditSetup();
   sheet.onchange = sheet.oninput = null;
   sheet.onclose = null;
@@ -563,7 +562,6 @@ function openTaskSheet(id, editing = false) {
     return;
   }
 
-  const dayLabel = relDay(k) || fmtDay(k);
   const note = auto
     ? `Ticks itself. ${p.done} of ${p.need} subtasks done.`
     : t.sub ? `Add subtasks under ${esc(t.text)} and finish ${t.sub.min} of them. It ticks itself.` : '';
@@ -573,8 +571,6 @@ function openTaskSheet(id, editing = false) {
     <p class="tdesc">${t.desc ? esc(t.desc) : '<i>No description yet. Tap Edit to add one.</i>'}</p>
     <div class="chips tchips">
       <span class="chip fire">🔥 <b>${st.streak}</b> day${st.streak === 1 ? '' : 's'} in a row</span>
-      <span class="chip"><b>${st.total}</b> ${beta ? 'practice ' : ''}day${st.total === 1 ? '' : 's'} done</span>
-      <span class="chip ${on ? 'ok' : ''}">${esc(dayLabel)}: <b>${on ? 'Done ✓' : info.isFuture && !beta ? 'Not started' : 'Not yet'}</b></span>
     </div>
     ${note ? `<p class="tnote">${note}</p>` : ''}
     ${info.editable ? `<div class="tact"><button type="button" class="sbtn ghost" id="tsub">＋ Add ${t.sub ? 'a subtask' : 'subtasks'}</button></div>` : ''}
