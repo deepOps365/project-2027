@@ -155,7 +155,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .subrow { display: flex; align-items: center; gap: 4px; }
 .subtask { flex: 1; display: flex; align-items: center; gap: 11px; padding: 9px 2px; text-align: left; font-size: 15px; min-width: 0; }
 .subtask .txt { overflow-wrap: anywhere; }
-.src { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent); border-radius: 99px; padding: 0 6px; margin-left: 4px; flex: none; }
 .rm.sm { width: 32px; height: 32px; font-size: 14px; flex: none; }
 .subadd { display: flex; gap: 8px; margin: 6px 0 4px; }
 .subadd input { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }

@@ -24,14 +24,19 @@ const TIME_BLOCK = /^\d{1,2}([:.]\d{2})?\s*(am|pm)?\s*(to|-|–|—)\s*\d{1,2}/i
 const clean = (t) => t.replace(/^[-*•☐☑✓]\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 120);
 
 /**
- * { title, items } from the raw text of one note. Takes the numbered list under the title.
+ * { title, items } from pasted text. Takes the numbered list (skipping a heading above it, if there is one).
  * No numbered list? Falls back to plain lines (skipping time-blocks and Keep's "…" truncation marks).
  */
 export function parseNote(text) {
-  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (!lines.length) return { title: '', items: [] };
-  const title = lines[0];
-  const body = lines.slice(1).filter((l) => !/^(\.{2,}|…)$/.test(l));
+  const all = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!all.length) return { title: '', items: [] };
+  const numbered = (l) => /^\d{1,2}\s*[.)]\s+\S/.test(l) && !TIME_BLOCK.test(l);
+  // The first line is a HEADING (and is skipped) only when it isn't itself a task: a date like "30 Dec.", or any
+  // plain line sitting above a numbered list. If you paste just the tasks, nothing is thrown away.
+  const first = all[0];
+  const hasHeading = !numbered(first) && (parseTitleDate(first) !== null || all.slice(1).some(numbered));
+  const title = hasHeading ? first : '';
+  const body = (hasHeading ? all.slice(1) : all).filter((l) => !/^(\.{2,}|…)$/.test(l));
 
   const items = [];
   let started = false;

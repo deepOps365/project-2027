@@ -145,7 +145,7 @@ function subBlock(t, k, editable) {
   const rows = list
     .map(
       (s) => `<li class="subrow"><button class="subtask ${s.done ? 'on' : ''}" data-sub="${s.id}" data-tid="${t.id}" ${editable ? '' : 'disabled'} aria-pressed="${s.done}">
-        <span class="box sm"><svg class="tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg></span><span class="txt">${esc(s.text)}</span>${s.src === 'keep' ? '<span class="src" title="From Google Keep">keep</span>' : ''}</button>
+        <span class="box sm"><svg class="tick" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg></span><span class="txt">${esc(s.text)}</span></button>
         ${editable ? `<button class="rm sm" data-subrm="${s.id}" data-tid="${t.id}" aria-label="Remove ${esc(s.text)}">✕</button>` : ''}</li>`
     )
     .join('');
@@ -630,8 +630,8 @@ function openKeepSheet(prefill) {
   if (!eng.day(k).editable) return toast('This day is locked.');
   sheet.innerHTML = `<form class="sheet" method="dialog">
     <h2>From Google Keep</h2>
-    <p>In Keep, open your note, select all and copy. Paste it here. The numbered list under the date becomes your <b>${esc(kt.text)}</b> tasks for <b>${fmtDay(k)}</b>.</p>
-    <textarea id="kt" rows="7" placeholder="29 Dec.&#10;1. First task&#10;2. Second task" aria-label="Keep note text">${esc(prefill)}</textarea>
+    <p>Copy your tasks from Keep and paste them here. They're added to <b>${esc(kt.text)}</b> for <b>${fmtDay(k)}</b>. A heading or date above them is ignored.</p>
+    <textarea id="kt" rows="7" placeholder="1. First task&#10;2. Second task" aria-label="Keep note text">${esc(prefill)}</textarea>
     <div class="srow"><button type="button" class="sbtn" id="kp">Paste from clipboard</button></div>
     <div id="kprev" class="kprev" aria-live="polite"></div>
     <div class="foot"><button type="button" class="sbtn" id="kc">Cancel</button><button type="submit" class="sbtn primary" id="ka" disabled>Add</button></div>
@@ -647,7 +647,8 @@ function openKeepSheet(prefill) {
     add.textContent = items.length ? `Add ${plural(items.length, 'task')}` : 'Add';
     prev.innerHTML = !ta.value.trim() ? '' : items.length ? `<ol>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ol>` : '<span class="muted">No tasks found. Put the date on the first line and a numbered list under it.</span>';
   };
-  ta.oninput = update;
+  // some phone keyboards don't fire 'input' on paste, so listen to every way the box can change
+  for (const ev of ['input', 'change', 'keyup', 'paste', 'cut']) ta.addEventListener(ev, () => setTimeout(update, ev === 'paste' || ev === 'cut' ? 30 : 0));
   sheet.onclick = async (e) => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -661,7 +662,8 @@ function openKeepSheet(prefill) {
   sheet.onsubmit = () => {
     if (!items.length) return;
     const sb = isBeta();
-    change(k, (d) => L.mergeSubs(d, k, kt.id, items, sb));
+    // a manual paste only ADDS (duplicates are skipped); it never removes anything you already have
+    change(k, (d) => items.reduce((acc, text) => L.addSub(acc, k, kt.id, text, sb), d));
     toast(`Added ${plural(items.length, 'task')} to ${kt.text}.`);
   };
   sheet.onclose = null;

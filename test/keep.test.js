@@ -71,3 +71,20 @@ test('cleanPayload only accepts well-formed notes', () => {
   assert.deepEqual(cleanPayload(null), []);
   assert.deepEqual(cleanPayload({ notes: 'x' }), []);
 });
+
+test('pasting just the tasks keeps every task (nothing is mistaken for a heading)', () => {
+  assert.deepEqual(parseNote('1. Python Day 9 - continue.\n2. Python Day 10.\n3. aiops better understanding.\n4. list things that can be added to resume.').items,
+    ['Python Day 9 - continue.', 'Python Day 10.', 'aiops better understanding.', 'list things that can be added to resume.']);
+  assert.equal(parseNote('1. a\n2. b').title, '');
+  assert.deepEqual(parseNote('hello').items, ['hello']); // a single line is a task
+  assert.deepEqual(parseNote('write report\nreview pr').items, ['write report', 'review pr']); // plain lines, no heading
+  assert.deepEqual(parseNote('1) first\n2) second').items, ['first', 'second']);
+});
+
+test('a heading is skipped: a date, or any plain line above a numbered list', () => {
+  assert.deepEqual(parseNote('30 Dec.\n1. a\n2. b').items, ['a', 'b']);
+  assert.deepEqual(parseNote('Work tasks\n1. a\n2. b').items, ['a', 'b']);
+  assert.equal(parseNote('Work tasks\n1. a').title, 'Work tasks');
+  assert.deepEqual(parseNote('30 Dec.\nwrite report\nreview pr').items, ['write report', 'review pr']); // date heading over plain lines
+  assert.deepEqual(parseNote('30 Dec.').items, []); // a date alone is just a heading
+});

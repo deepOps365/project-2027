@@ -45,9 +45,9 @@ tool). The ways in:
 2. **On your laptop (Chrome, automatic):** install the extension in [`keep-extension/`](keep-extension/README.md). Keep a note titled
    with today's date (`30 Dec.`) with your numbered tasks and, as you type, they appear under **Work** in a 2027 tab open on that computer.
 
-Only the numbered list under the date is used. Time-blocks like `10 to 11 - walk` below it are ignored.
-Keep decides *what* the tasks are; this app tracks whether they're *done*. Lines you delete in Keep disappear
-unless you've already finished them, tasks you typed by hand are never touched, and a line you remove here stays removed.
+Paste just your tasks, numbered or plain, one per line. A heading or date above them is ignored, and so are time-blocks like `10 to 11 - walk` below a numbered list. Pasting again only adds new tasks; nothing you already have is removed.
+With the laptop extension, Keep decides *what* the tasks are and this app tracks whether they're *done*: lines you delete in Keep
+disappear unless you've already finished them, tasks you typed by hand are never touched, and a line you remove here stays removed.
 
 ## On your phone (installable app)
 This is a static site, so any HTTPS host works. With GitHub Pages:
