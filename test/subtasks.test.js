@@ -42,14 +42,14 @@ test('normalize keeps a boolean practice flag and drops anything else', () => {
   assert.equal('practice' in L.normalize({ v: 2 }), false);
 });
 
-test('any task can get subtasks (and give them up again), except the Keep target', () => {
+test('any task can get subtasks and give them up again, Work included', () => {
   const d = L.defaults();
   const on = L.setSubtasks(d, 'sleep', true);
   assert.deepEqual(on.tasks.find((t) => t.id === 'sleep').sub, { min: 3, keep: false });
   assert.equal(d.tasks.find((t) => t.id === 'sleep').sub, undefined);
   assert.deepEqual(L.setSubtasks(on, 'sleep', true).tasks, on.tasks); // already on: unchanged
   assert.equal(L.setSubtasks(on, 'sleep', false).tasks.find((t) => t.id === 'sleep').sub, undefined);
-  assert.deepEqual(L.setSubtasks(d, 'work', false).tasks.find((t) => t.id === 'work').sub, { min: 3, keep: true }); // Work keeps them
+  assert.equal(L.setSubtasks(d, 'work', false).tasks.find((t) => t.id === 'work').sub, undefined); // Work too
   // the new subtasks work like Work's: enough done ticks the task by itself
   let e = L.addSub(on, D, 'sleep', 'lights out', false, gen, 1);
   e = L.addSub(e, D, 'sleep', 'phone away', false, gen, 2);
@@ -60,7 +60,7 @@ test('any task can get subtasks (and give them up again), except the Keep target
   assert.equal(on.tasks.filter((t) => t.sub && t.sub.keep).length, 1);
 });
 
-test('Keep always has exactly one target (Work), even if an older save lost or misplaced the flag', () => {
+test('Keep has one target, Work (while it has subtasks), even if an older save lost or misplaced the flag', () => {
   const base = L.defaults();
   const targets = (d) => d.tasks.filter((x) => x.sub && x.sub.keep).map((x) => x.id);
   // flag lost
@@ -73,9 +73,15 @@ test('Keep always has exactly one target (Work), even if an older save lost or m
   const m = L.normalize(moved);
   assert.deepEqual(targets(m), ['work']);
   assert.deepEqual(m.tasks.find((x) => x.id === 'gk').sub, { min: 3, keep: false }); // keeps its subtasks, just not the Keep target
-  // Work lost its subtasks entirely: they come back
+  // Work with subtasks turned off: they stay off, and nothing else becomes the Keep target
   const none = JSON.parse(JSON.stringify(base)); delete none.tasks.find((x) => x.id === 'work').sub;
-  assert.deepEqual(L.normalize(none).tasks.find((x) => x.id === 'work').sub, { min: 3, keep: true });
+  none.tasks.find((x) => x.id === 'gk').sub = { min: 3, keep: true };
+  const nn = L.normalize(none);
+  assert.equal(nn.tasks.find((x) => x.id === 'work').sub, undefined);
+  assert.deepEqual(targets(nn), []);
+  // turning Work's subtasks back on makes it the Keep target again
+  assert.deepEqual(targets(L.setSubtasks(nn, 'work', true)), ['work']); // right away, without needing a reload
+  assert.deepEqual(targets(L.normalize(L.setSubtasks(nn, 'work', true))), ['work']);
   // a custom minimum is kept
   const custom = JSON.parse(JSON.stringify(base)); custom.tasks.find((x) => x.id === 'work').sub = { min: 5, keep: false };
   assert.deepEqual(L.normalize(custom).tasks.find((x) => x.id === 'work').sub, { min: 5, keep: true });

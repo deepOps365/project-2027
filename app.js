@@ -543,7 +543,7 @@ function openTaskSheet(id, editing = false) {
       <h2>Edit task</h2>
       <label class="fld">Emoji<input type="text" id="te-icon" class="emoin" maxlength="16" value="${esc(t.icon || '')}" autocomplete="off"></label>
       ${editable ? `<label class="fld">Name<input type="text" id="te-name" maxlength="60" value="${esc(t.text)}" autocomplete="off"></label>` : ''}
- ${t.sub ? `<label class="fld">Subtasks that tick it off<input type="number" id="te-submin" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}"></label>${t.sub.keep ? '' : '<button type="button" class="linkbtn" id="tsuboff">Turn subtasks off for this task</button>'}` : ''}
+ ${t.sub ? `<label class="fld">Subtasks that tick it off<input type="number" id="te-submin" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}"></label><button type="button" class="linkbtn" id="tsuboff">Turn subtasks off for this task</button>` : ''}
       <label class="fld">Description<textarea id="te-desc" maxlength="${L.MAX_DESC}" rows="3" placeholder="One or two lines: what counts as done?">${esc(t.desc || '')}</textarea></label>
       ${editable ? '' : '<p>The checklist is locked for 2027. Emoji and description can always change; to rename it, turn on Beta mode in ⚙.</p>'}
       <div class="foot"><button type="button" class="sbtn" id="tcancel">Cancel</button><button type="submit" class="sbtn primary">Save</button></div>
@@ -626,7 +626,7 @@ window.addEventListener('message', (e) => {
 function openKeepSheet(prefill) {
   const kt = keepTask();
   const k = view.focus;
-  if (!kt) return toast('No task is set to receive Keep tasks. Check ⚙.');
+  if (!kt) return toast('Turn subtasks on for Work first: tap Work → ＋ Add subtasks.');
   if (!eng.day(k).editable) return toast('This day is locked.');
   sheet.innerHTML = `<form class="sheet" method="dialog">
     <h2>From Google Keep</h2>

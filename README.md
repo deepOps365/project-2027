@@ -21,7 +21,8 @@ Nothing to add each day. Each task has its own emoji and colour.
   and description at any time, even after the checklist locks.
 
 **Work** has *subtasks*: add that day's work items (or pull them from Google Keep) and once
-**3 are done, Work ticks itself**.
+**3 are done, Work ticks itself**. Any task can get subtasks (tap it → ＋ Add subtasks) and any task, Work included, can turn them off
+again (tap it → ✎ Edit). Keep tasks go to Work, so they need Work's subtasks to be on.
 
 ## Beta mode (a toggle)
 ⚙ → **Beta mode** (bottom of the page) gives you a practice copy of the calendar so you can test or try something new without touching your
