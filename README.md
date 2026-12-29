@@ -13,7 +13,7 @@ A calendar you win. Eight things a day. Win the day, win the week, win the month
 short bonus **Week X**: win more than half of its days. It does not count towards the month's "3 of 4".
 
 ## The fixed checklist
-🌙 Sleep · 💪 Health · 📖 Reading · 🌍 GK / Current affairs · 🚀 Learning · 💼 **Work** · 📵 Screen time · 🛡️ Abstinence.
+🌙 Sleep · 💪 Health · 📖 Reading · 🌍 Current affairs · 🚀 Learning · 💼 **Work** · 📵 Screen time · 🛡️ Abstinence.
 Nothing to add each day. Each task has its own emoji and colour.
 - **Tick** it with the checkbox on the left.
 - **Tap the task itself** to open its details: a one or two line description of what counts as done (where details like

@@ -350,3 +350,13 @@ test('setTaskMeta can change how many subtasks tick a task (and ignores tasks wi
   assert.equal(L.setTaskMeta(d, 'sleep', { subMin: 4 }).tasks.find((x) => x.id === 'sleep').sub, undefined);
   assert.equal(d.tasks.find((x) => x.id === 'work').sub.min, 3);
 });
+
+test('the "GK / " prefix is gone: new installs say "Current affairs", and old saves are tidied', () => {
+  assert.equal(L.defaults().tasks.find((x) => x.id === 'gk').text, 'Current affairs');
+  for (const old of ['GK / Current affairs', 'GK / Current Affairs', 'GK / Current affairs (daily updates)']) {
+    const n = L.normalize({ v: 2, tasks: [{ id: 'gk', text: old }] });
+    assert.equal(n.tasks[0].text, 'Current affairs', old);
+  }
+  // a name the user chose themselves is left alone
+  assert.equal(L.normalize({ v: 2, tasks: [{ id: 'gk', text: 'World news' }] }).tasks[0].text, 'World news');
+});

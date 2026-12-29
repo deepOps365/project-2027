@@ -18,7 +18,7 @@ export const DEFAULT_TASKS = [
   { id: 'sleep', text: 'Sleep', icon: '🌙', hue: 245, desc: 'Get at least 7.5–8 hours. Phone down, lights out on time. Everything else runs better on a rested brain.' },
   { id: 'health', text: 'Health', icon: '💪', hue: 8, desc: 'Move your body once today: a walk, meditation or the gym. Any one of the three counts.' },
   { id: 'reading', text: 'Reading', icon: '📖', hue: 32, desc: 'Read one page of the Daily Stoic and let it sit with you for the rest of the day.' },
-  { id: 'gk', text: 'GK / Current affairs', icon: '🌍', hue: 190, desc: "Catch up on today's news and learn one new thing about the world. Stay curious." },
+  { id: 'gk', text: 'Current affairs', icon: '🌍', hue: 190, desc: "Catch up on today's news and learn one new thing about the world. Stay curious." },
   { id: 'learning', text: 'Learning', icon: '🚀', hue: 275, desc: 'Level up with DevOps or any new skill. A small, focused session every single day compounds fast.' },
   { id: 'work', text: 'Work', icon: '💼', hue: 215, desc: 'Plan up to 5 tasks for the day below, or pull them in from Keep. Finish 3 and Work ticks itself.', sub: { min: 3, keep: true } },
   { id: 'screen', text: 'Screen time', icon: '📵', hue: 150, desc: "Keep today's total screen time under 4 hours. Check Screen Time on your phone before you tick this." },
@@ -29,7 +29,7 @@ const OLD_NAMES = {
   sleep: 'Sleep (7.5–8 hrs minimum)',
   health: 'Health (walk, meditation or gym)',
   reading: 'Reading (1 page, Daily Stoic)',
-  gk: 'GK / Current affairs (daily updates)',
+  gk: ['GK / Current affairs (daily updates)', 'GK / Current affairs', 'GK / Current Affairs'],
   learning: 'Learning (DevOps or a new skill)',
   screen: 'Screen time (under 4 hrs)',
   abstain: 'Abstinence (self-control)',
@@ -166,7 +166,7 @@ export function normalize(raw) {
         .map((t) => {
           const def = DEFAULT_TASKS.find((d) => d.id === t.id);
           let text = t.text.trim().slice(0, 60);
-          if (def && OLD_NAMES[t.id] === text) text = def.text;
+          if (def && [].concat(OLD_NAMES[t.id] || []).includes(text)) text = def.text;
           const task = {
             id: t.id,
             text,
