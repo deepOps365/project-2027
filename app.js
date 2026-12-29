@@ -33,8 +33,9 @@ let eng;
 let refocus = null; // task id whose "add subtask" box should get focus after the next render
 const fresh = new Set(); // seeds of marks that should be drawn with animation once
 
-/** Beta = before 1 Jan 2027. Everything is editable, nothing is lost, and ticks are practice-only. */
-const isBeta = () => today < L.FIRST_DAY;
+/** Beta mode (a toggle): a practice copy of the calendar. Everything is editable, nothing is lost, nothing counts. */
+const isBeta = () => L.betaOn(data, today);
+const canEditSetup = () => L.canEditSetup(data, today);
 
 const $ = (s) => document.querySelector(s);
 const main = $('#view');
@@ -42,14 +43,6 @@ const sheet = $('#sheet');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-/** When 2027 starts, practice ticks disappear. Tasks and settings stay. */
-function rollBeta() {
-  if (!isBeta() && L.hasBetaData(data)) {
-    data = L.clearBeta(data);
-    persist();
-    setTimeout(() => toast('Beta is over. Clean calendar. Go win 2027.'), 400);
-  }
-}
 const keepTask = () => data.tasks.find((t) => t.sub && t.sub.keep) || null;
 
 // ---------------------------------------------------------------- bits
@@ -177,11 +170,7 @@ function dayView() {
     .join('');
   const lock = canEdit ? '' : info.isFuture ? 'Opens on the day.' : 'Locked. Only today and yesterday can be changed.';
 
-  const beta = isBeta()
-    ? `<div class="banner-beta"><b>BETA</b> Practice until 1 Jan (${plural(daysToStart(), 'day')} to go). Tick anything, add Work tasks, zoom around. Practice ticks are wiped when 2027 starts. Your tasks and settings stay.</div>`
-    : '';
-
-  return `${beta}
+  return `
   <div class="title">
     <button class="arrow" data-nav="-1" ${k <= L.FIRST_DAY ? 'disabled' : ''} aria-label="Previous day">‹</button>
     <h1>${fmtDay(k)}<small>${rel ? rel + ' · ' : ''}${L.MONTHS[m]} 2027</small></h1>
@@ -398,6 +387,7 @@ document.addEventListener('submit', (e) => {
 $('#zin').addEventListener('click', zoomIn);
 $('#zout').addEventListener('click', zoomOut);
 $('#gear').addEventListener('click', () => openSettings());
+$('#betapill').addEventListener('click', () => setBeta(false));
 
 // Pinch (touch), ctrl+wheel (trackpad pinch), swipe, keyboard
 let pinch = null, swipe = null, wheelAcc = 0, wheelAt = 0;
@@ -529,6 +519,7 @@ function openTaskSheet(id, editing = false) {
   const st = eng.taskStats(id, k);
   const canTick = info.editable && !auto;
   const beta = isBeta();
+  const editable = canEditSetup();
   sheet.onchange = sheet.oninput = null;
   sheet.onclose = null;
 
@@ -536,14 +527,14 @@ function openTaskSheet(id, editing = false) {
     sheet.innerHTML = `<form class="sheet tsheet" method="dialog" style="--h:${hueOf(t)}">
       <h2>Edit task</h2>
       <label class="fld">Emoji<input type="text" id="te-icon" class="emoin" maxlength="16" value="${esc(t.icon || '')}" autocomplete="off"></label>
-      ${beta ? `<label class="fld">Name<input type="text" id="te-name" maxlength="60" value="${esc(t.text)}" autocomplete="off"></label>` : ''}
+      ${editable ? `<label class="fld">Name<input type="text" id="te-name" maxlength="60" value="${esc(t.text)}" autocomplete="off"></label>` : ''}
       <label class="fld">Description<textarea id="te-desc" maxlength="${L.MAX_DESC}" rows="3" placeholder="One or two lines: what counts as done?">${esc(t.desc || '')}</textarea></label>
-      ${beta ? '' : '<p>The checklist is locked for 2027, but the emoji and description can always change.</p>'}
+      ${editable ? '' : '<p>The checklist is locked for 2027. Emoji and description can always change; to rename it, turn on Beta mode in ⚙.</p>'}
       <div class="foot"><button type="button" class="sbtn" id="tcancel">Cancel</button><button type="submit" class="sbtn primary">Save</button></div>
     </form>`;
     sheet.onclick = (e) => { if (e.target.closest('#tcancel')) openTaskSheet(id, false); };
     sheet.onsubmit = () => {
-      data = L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: beta ? sheet.querySelector('#te-name').value : undefined });
+      data = L.setTaskMeta(data, id, { icon: sheet.querySelector('#te-icon').value, desc: sheet.querySelector('#te-desc').value, text: editable ? sheet.querySelector('#te-name').value : undefined });
       persist();
       render();
     };
@@ -654,15 +645,25 @@ function openKeepSheet(prefill) {
   update();
 }
 
+// ---------------------------------------------------------------- beta mode (toggle)
+function setBeta(on) {
+  data = { ...data, practice: !!on };
+  persist();
+  view.focus = L.focusFor(today);
+  render();
+  toast(on ? 'Beta mode on. Nothing here counts.' : 'Back to your real 2027.');
+}
+
 // ---------------------------------------------------------------- settings sheet
 function openSettings() {
   const beta = isBeta();
+  const editable = canEditSetup();
   const draft = data.tasks.map((t) => ({ id: t.id, text: t.text, icon: t.icon || '✨', desc: t.desc || '', hue: t.hue, sub: t.sub ? { ...t.sub } : null }));
   const r = data.rules;
   const rows = () =>
     draft
       .map((t, i) =>
-        beta
+        editable
           ? `<div class="trow2"><div class="trow"><input type="text" class="emoin" maxlength="16" value="${esc(t.icon)}" data-e="${i}" aria-label="Emoji for task ${i + 1}"><input type="text" maxlength="60" value="${esc(t.text)}" data-i="${i}" aria-label="Task ${i + 1}"><button class="rm" data-rm="${i}" aria-label="Remove task ${i + 1}" ${draft.length <= 1 ? 'disabled' : ''}>✕</button></div>
           <input type="text" class="descin" maxlength="${L.MAX_DESC}" value="${esc(t.desc)}" data-d="${i}" placeholder="One or two lines: what counts as done?" aria-label="Description for task ${i + 1}">
           <label class="subopt"><input type="checkbox" data-subon="${i}" ${t.sub ? 'checked' : ''}> has subtasks${t.sub ? ` · <input type="number" min="1" max="${L.MAX_SUBS}" value="${t.sub.min}" data-submin="${i}" aria-label="Subtasks needed"> done wins it` : ''}</label></div>`
@@ -672,25 +673,26 @@ function openSettings() {
   const paint = () => {
     sheet.innerHTML = `<form class="sheet" method="dialog">
       <h2>Settings</h2>
-      ${beta ? `<p class="betanote"><b>BETA.</b> Until 1 Jan you can change the checklist and the rules. From 1 Jan they lock, so there are no daily decisions.</p>` : `<p class="betanote locked">🔒 Checklist and rules are fixed for 2027. No new tasks to add, no daily decisions. Just do the list.</p>`}
+      <label class="switch"><span><b>Beta mode</b><small>A practice copy of the calendar, to test or try something new. Every day is editable and nothing counts. Your real 2027 stays untouched.</small></span><input type="checkbox" id="betaToggle" role="switch" ${beta ? 'checked' : ''}></label>
+      ${editable ? '' : `<p class="betanote locked">🔒 The checklist and rules are fixed for 2027, so there are no daily decisions. Turn on Beta mode to change them.</p>`}
       <h3>Daily checklist (${draft.length}/${L.MAX_TASKS})</h3>
       <div id="trows">${rows()}</div>
-      ${beta ? `<button type="button" class="sbtn ghost" id="addtask" ${draft.length >= L.MAX_TASKS ? 'disabled' : ''}>+ Add a task</button>` : ''}
+      ${editable ? `<button type="button" class="sbtn ghost" id="addtask" ${draft.length >= L.MAX_TASKS ? 'disabled' : ''}>+ Add a task</button>` : ''}
       <h3>What it takes to win</h3>
       ${[['day', 'Day', 'tasks done, out of your list', r.dayMin, L.MAX_TASKS], ['week', 'Week', 'days won, out of 7', r.weekMin, 7], ['month', 'Month', 'weeks won, out of 4', r.monthMin, 4], ['year', 'Year', 'months won, out of 12', r.yearMin, 12]]
-        .map(([id, name, hint, val, max]) => `<div class="rule"><span>${name}<small>${hint}</small></span>${beta ? `<input type="number" id="r-${id}" min="1" max="${max}" value="${val}">` : `<b class="rval">${val}</b>`}</div>`)
+        .map(([id, name, hint, val, max]) => `<div class="rule"><span>${name}<small>${hint}</small></span>${editable ? `<input type="number" id="r-${id}" min="1" max="${max}" value="${val}">` : `<b class="rval">${val}</b>`}</div>`)
         .join('')}
       <p>Days 29–31 form a bonus <b>Week X</b>: win more than half its days. It doesn't count towards the month.</p>
-      ${beta ? `<h3>Practice data</h3><p>Everything you tick before 1 Jan is practice, and is wiped automatically when 2027 starts.</p><div class="srow"><button type="button" class="sbtn" id="clearbeta">Clear practice ticks now</button></div>` : ''}
+      <h3>Beta data</h3><p>Beta mode keeps its own ticks, separate from your real calendar.</p><div class="srow"><button type="button" class="sbtn" id="clearbeta">Clear beta ticks</button></div>
       <h3>Backup</h3>
       <p>Everything lives in this browser only. Export now and then, so a cleared browser never costs you the year.</p>
       <div class="srow"><button type="button" class="sbtn" id="export">Export backup</button><button type="button" class="sbtn" id="import">Import…</button><button type="button" class="sbtn danger" id="reset">Erase all</button></div>
       <input type="file" id="file" accept="application/json,.json" hidden>
-      <div class="foot"><button type="button" class="sbtn" id="cancel">Close</button>${beta ? '<button type="submit" class="sbtn primary" id="save">Save</button>' : ''}</div>
+      <div class="foot"><button type="button" class="sbtn" id="cancel">Close</button>${editable ? '<button type="submit" class="sbtn primary" id="save">Save</button>' : ''}</div>
     </form>`;
   };
   const sync = () => {
-    if (!beta) return;
+    if (!editable) return;
     sheet.querySelectorAll('input[data-i]').forEach((el) => (draft[Number(el.dataset.i)].text = el.value));
     sheet.querySelectorAll('input[data-e]').forEach((el) => (draft[Number(el.dataset.e)].icon = el.value));
     sheet.querySelectorAll('input[data-d]').forEach((el) => (draft[Number(el.dataset.d)].desc = el.value));
@@ -705,7 +707,7 @@ function openSettings() {
     else if (t.id === 'cancel') sheet.close();
     else if (t.id === 'export') exportBackup();
     else if (t.id === 'import') sheet.querySelector('#file').click();
-    else if (t.id === 'clearbeta') { data = L.clearBeta(data); persist(); sheet.close(); render(); toast('Practice ticks cleared.'); }
+    else if (t.id === 'clearbeta') { data = L.clearBeta(data); persist(); sheet.close(); render(); toast('Beta ticks cleared.'); }
     else if (t.id === 'reset') {
       if (confirm('Erase every tick and setting on this device? This cannot be undone.')) {
         data = L.defaults(); persist(); sheet.close(); view = { level: 'day', focus: L.focusFor(today) }; render(); toast('Erased. Fresh calendar.');
@@ -713,18 +715,19 @@ function openSettings() {
     }
   };
   sheet.onchange = (e) => {
+    if (e.target.id === 'betaToggle') { const on = e.target.checked; sheet.close(); setBeta(on); return; }
     if (e.target.dataset.subon !== undefined) { sync(); const t = draft[Number(e.target.dataset.subon)]; t.sub = e.target.checked ? { min: 3, keep: false } : null; paint(); return; }
     if (e.target.id !== 'file' || !e.target.files[0]) return;
     e.target.files[0].text().then((txt) => {
       try {
         const next = L.normalize(JSON.parse(txt));
         if (!confirm(`Replace everything with this backup (${Object.keys(next.log).length} logged days)?`)) return;
-        data = next; persist(); sheet.close(); rollBeta(); render(); toast('Backup restored.');
+        data = next; persist(); sheet.close(); render(); toast('Backup restored.');
       } catch { toast("That file isn't a 2027 backup."); }
     });
   };
   sheet.onsubmit = () => {
-    if (!beta) return;
+    if (!editable) return;
     sync();
     const withText = draft.filter((t) => t.text.trim());
     // the first task with subtasks receives Keep notes
@@ -760,13 +763,11 @@ function tick() {
   const wasOnToday = view.focus === today;
   today = t;
   if (wasOnToday) view.focus = L.focusFor(t);
-  rollBeta();
   render();
 }
 setInterval(tick, 30000);
 document.addEventListener('visibilitychange', () => !document.hidden && tick());
 
-rollBeta();
 render();
 
 // Android "Share → 2027" from the Keep app lands here as ?title=&text=

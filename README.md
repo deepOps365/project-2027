@@ -23,10 +23,13 @@ Nothing to add each day. Each task has its own emoji and colour.
 **Work** has *subtasks*: add that day's work items (or pull them from Google Keep) and once
 **3 are done, Work ticks itself**.
 
-## Beta until 1 Jan
-Until 1 Jan 2027 the app is in **BETA**: every day is editable, nothing is ever "lost", and you can change the checklist
-and the rules in ⚙. Everything you tick is practice and is **wiped automatically when 2027 starts**. On 1 Jan the
-checklist and rules **lock**, so there are no daily decisions.
+## Beta mode (a toggle)
+⚙ → **Beta mode** gives you a practice copy of the calendar so you can test or try something new without touching your
+real 2027: every day is editable, nothing is ever "lost", and its ticks are stored separately and never count. A **BETA ✕**
+pill shows in the corner while it's on; tap it to leave. It's on by default until 1 Jan, and after that it's whatever you
+last chose. *Clear beta ticks* in ⚙ empties the practice copy.
+
+From 1 Jan the checklist and rules are **locked** (no daily decisions). Turn Beta mode on any time if you really want to change them.
 
 ## Zoom
 `−` / `+` (or pinch, trackpad pinch, `-` / `↑` keys) to go day → week → month → year. Tap any cell to zoom into it.
@@ -75,4 +78,4 @@ No dependencies, no build step. Plain HTML/CSS/JS. Restart `npm start` after pul
 
 ## Testing tip
 Add `?today=2027-03-10` to the URL to pretend it's another date. It uses a separate scratch save, so your real data
-is never touched. `?today=2026-12-29` shows beta mode.
+is never touched.

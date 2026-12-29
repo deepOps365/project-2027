@@ -1,40 +1,55 @@
 :root {
-  --bg: #fbf7ef;
-  --card: #fffdf8;
-  --ink: #2a2622;
-  --muted: #8c8579;
-  --line: #e7dfce;
+  --bg: #eaf5ee;
+  --card: #fbfefc;
+  --ink: #1b2b24;
+  --muted: #6b8176;
+  --line: #d2e3d8;
   --red: #d6372b;
-  --red-soft: rgba(214, 55, 43, 0.12);
-  --green: #1f9d63;
-  --green-soft: rgba(31, 157, 99, 0.13);
+  --red-soft: rgba(214, 55, 43, 0.11);
+  --green: #1a9a5f;
+  --green-soft: rgba(26, 154, 95, 0.14);
   --amber: #e8a020;
-  --future: #efe8d8;
-  --shadow: 0 1px 0 rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(60, 40, 10, 0.25);
+  --future: #deece3;
+  --amb1: rgba(110, 211, 158, 0.42);
+  --amb2: rgba(125, 205, 216, 0.34);
+  --amb3: rgba(165, 224, 188, 0.4);
+  --shadow: 0 1px 0 rgba(20, 70, 45, 0.04), 0 10px 28px -14px rgba(20, 90, 55, 0.3);
   --hand: "Bradley Hand", "Marker Felt", "Segoe Print", "Chalkboard SE", ui-rounded, system-ui, sans-serif;
   --body: ui-rounded, -apple-system, "SF Pro Rounded", system-ui, "Segoe UI", sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1b1917;
-    --card: #25221f;
-    --ink: #f2ede3;
-    --muted: #9b9488;
-    --line: #38332d;
+    --bg: #0f1613;
+    --card: #17211d;
+    --ink: #e8f2ec;
+    --muted: #8da398;
+    --line: #28372f;
     --red: #ff6a55;
     --red-soft: rgba(255, 106, 85, 0.16);
     --green: #4ad08a;
     --green-soft: rgba(74, 208, 138, 0.14);
     --amber: #f2b441;
-    --future: #302c27;
-    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+    --future: #1f2b26;
+    --amb1: rgba(40, 150, 95, 0.26);
+    --amb2: rgba(35, 120, 130, 0.2);
+    --amb3: rgba(45, 135, 90, 0.2);
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 10px 28px -14px rgba(0, 0, 0, 0.65);
     color-scheme: dark;
   }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); }
+html { background: var(--bg); }
+body { margin: 0; background: transparent; color: var(--ink); font-family: var(--body); }
+/* soft, slowly drifting green/aqua glow behind everything */
+body::before { content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(55vmax 42vmax at 14% -6%, var(--amb1), transparent 64%),
+    radial-gradient(50vmax 38vmax at 106% 10%, var(--amb2), transparent 62%),
+    radial-gradient(64vmax 46vmax at 50% 112%, var(--amb3), transparent 64%);
+  animation: drift 26s ease-in-out infinite alternate; }
+@keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-2%, 1.5%, 0) scale(1.07); } }
 body { min-height: 100dvh; overscroll-behavior-y: contain; touch-action: manipulation; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -48,7 +63,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
 .topr { display: flex; align-items: center; gap: 6px; }
-.betapill { font-size: 11px; font-weight: 800; letter-spacing: .08em; padding: 4px 9px; border-radius: 99px; background: var(--amber); color: #2a2622; }
+.betapill { font-size: 11px; font-weight: 800; letter-spacing: .08em; padding: 5px 10px; border-radius: 99px; background: var(--amber); color: #2a2622; cursor: pointer; }
+.betapill[hidden] { display: none; }
 #crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 14px; color: var(--muted); }
 #crumbs button { padding: 6px 8px; border-radius: 10px; color: var(--muted); }
 #crumbs button:hover { background: var(--red-soft); }
@@ -86,8 +102,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .status .bad, .status .bad b { color: var(--red); }
 .note { text-align: center; color: var(--muted); font-size: 13px; margin: 14px 12px 0; line-height: 1.45; }
 
-.banner-beta { background: color-mix(in srgb, var(--amber) 18%, var(--card)); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 16px; padding: 10px 14px; margin: 8px 0 8px; font-size: 14px; line-height: 1.45; }
-.banner-beta b { background: var(--amber); color: #2a2622; padding: 1px 7px; border-radius: 99px; font-size: 11px; letter-spacing: .08em; margin-right: 4px; }
 
 /* ---------- day view ---------- */
 .daycard { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 18px 18px 10px; box-shadow: var(--shadow); }
@@ -299,6 +313,13 @@ dialog::backdrop { background: rgba(20, 14, 6, .5); backdrop-filter: blur(3px); 
 .kprev { margin-top: 10px; font-size: 14px; }
 .kprev ol { margin: 0; padding-left: 22px; }
 .kprev li { padding: 2px 0; overflow-wrap: anywhere; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: color-mix(in srgb, var(--amber) 14%, var(--card)); border: 1px solid color-mix(in srgb, var(--amber) 40%, var(--line)); border-radius: 16px; padding: 12px 14px; margin: 8px 0 4px; cursor: pointer; }
+.switch b { font-size: 16px; }
+.switch small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 2px; }
+.switch input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 50px; height: 30px; border-radius: 99px; background: var(--line); position: relative; cursor: pointer; transition: background .2s; border: 0; }
+.switch input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+.switch input[type=checkbox]:checked { background: var(--amber); }
+.switch input[type=checkbox]:checked::after { transform: translateX(20px); }
 .sbtn { padding: 11px 16px; border-radius: 12px; border: 1px solid var(--line); font-size: 15px; background: var(--bg); }
 .sbtn:disabled { opacity: .45; cursor: default; }
 .sbtn.primary { background: var(--green); border-color: var(--green); color: #fff; font-weight: 700; }

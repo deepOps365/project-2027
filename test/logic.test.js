@@ -320,3 +320,35 @@ test('taskStats: per-task streak survives a pending today; total counts all days
   b = L.toggleTask(b, '2027-03-09', 'sleep', true);
   assert.deepEqual(L.createEngine(b, '2026-12-29', { sandbox: true }).taskStats('sleep', '2027-03-10'), { streak: 2, total: 2 });
 });
+
+// ---------- beta mode toggle ----------
+test('beta mode: follows the date until you choose, then your choice wins', () => {
+  const d = L.defaults();
+  assert.equal(L.betaOn(d, '2026-12-29'), true); // before 1 Jan: on by default
+  assert.equal(L.betaOn(d, '2027-03-10'), false); // after: off by default
+  assert.equal(L.betaOn({ ...d, practice: true }, '2027-03-10'), true); // switch it on any time
+  assert.equal(L.betaOn({ ...d, practice: false }, '2026-12-29'), false); // or off early
+});
+
+test('the checklist/rules can be edited in beta mode or before the year starts, and are locked otherwise', () => {
+  const d = L.defaults();
+  assert.equal(L.canEditSetup(d, '2026-12-29'), true);
+  assert.equal(L.canEditSetup(d, '2027-03-10'), false);
+  assert.equal(L.canEditSetup({ ...d, practice: true }, '2027-03-10'), true);
+  assert.equal(L.canEditSetup({ ...d, practice: false }, '2027-03-10'), false);
+  assert.equal(L.canEditSetup({ ...d, practice: false }, '2026-12-29'), true); // before the year it is still your setup time
+});
+
+test('normalize keeps a boolean practice flag and drops anything else', () => {
+  assert.equal(L.normalize({ v: 2, practice: true }).practice, true);
+  assert.equal(L.normalize({ v: 2, practice: false }).practice, false);
+  assert.equal('practice' in L.normalize({ v: 2, practice: 'yes' }), false);
+  assert.equal('practice' in L.normalize({ v: 2 }), false);
+});
+
+test('beta data stays separate from the real calendar and survives toggling the mode', () => {
+  let d = L.toggleTask(L.defaults(), '2027-03-10', 'sleep', true);
+  d = { ...d, practice: false };
+  assert.deepEqual(d.log, {});
+  assert.deepEqual(L.normalize(JSON.parse(JSON.stringify(d))).beta.log['2027-03-10'], ['sleep']);
+});

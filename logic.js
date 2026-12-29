@@ -191,6 +191,7 @@ export function normalize(raw) {
     log,
     subs: normSubs(raw.subs),
     beta: { log: normLog(b.log), subs: normSubs(b.subs) },
+    ...(typeof raw.practice === 'boolean' ? { practice: raw.practice } : {}),
   };
 }
 
@@ -218,6 +219,14 @@ function edit(data, sandbox, fn) {
 export const storeOf = (data, sandbox) => (sandbox ? data.beta || emptyStore() : data);
 export const hasBetaData = (data) => !!data.beta && (Object.keys(data.beta.log).length > 0 || Object.keys(data.beta.subs).length > 0);
 export const clearBeta = (data) => ({ ...data, beta: emptyStore() });
+
+/**
+ * Beta mode = a practice copy of the calendar: every day editable, nothing counts, separate data.
+ * You choose it with the toggle (data.practice). Until you've ever chosen, it's on before 1 Jan and off after.
+ */
+export const betaOn = (data, today) => (typeof data.practice === 'boolean' ? data.practice : today < FIRST_DAY);
+/** The checklist and the rules can be changed in beta mode, and any time before the year starts. */
+export const canEditSetup = (data, today) => betaOn(data, today) || today < FIRST_DAY;
 
 export function toggleTask(data, k, id, sandbox = false) {
   return edit(data, sandbox, (s) => {
