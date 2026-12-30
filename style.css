@@ -165,6 +165,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .msg { text-align: center; font-family: var(--hand); font-size: 22px; margin: 18px 6px 6px; min-height: 30px; }
 .msg.hot { color: var(--green); }
 
+.chips[hidden] { display: none; }
 .chips { display: flex; justify-content: center; gap: 8px; margin: 6px 0 16px; flex-wrap: wrap; }
 .chip { padding: 6px 12px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 .chip b { color: var(--ink); }

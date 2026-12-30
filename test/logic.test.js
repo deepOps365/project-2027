@@ -360,3 +360,55 @@ test('the "GK / " prefix is gone: new installs say "Current affairs", and old sa
   // a name the user chose themselves is left alone
   assert.equal(L.normalize({ v: 2, tasks: [{ id: 'gk', text: 'World news' }] }).tasks[0].text, 'World news');
 });
+
+// ---------- the beta week (Dec 30-31, 2026) ----------
+test('beta week: the last two days of 2026 form a Week X that exists only in beta mode', () => {
+  assert.deepEqual(L.PRE_DAYS, ['2026-12-30', '2026-12-31']);
+  assert.equal(L.isPre('2026-12-30'), true);
+  assert.equal(L.isPre('2027-01-01'), false);
+  assert.deepEqual(L.weekDays(-1, L.EXTRA), L.PRE_DAYS);
+  assert.deepEqual(L.locate('2026-12-31'), { m: -1, w: L.EXTRA, pre: true });
+  assert.deepEqual(L.locate('2027-01-29'), { m: 0, w: L.EXTRA, pre: false });
+  assert.deepEqual(L.weekList(true)[0], { m: -1, w: L.EXTRA });
+  assert.equal(L.weekList(true).length, L.weekList(false).length + 1);
+  assert.equal(L.inRange('2026-12-31', true), true);
+  assert.equal(L.inRange('2026-12-31', false), false);
+  assert.equal(L.inRange('2026-12-29', true), false); // only the two days that are left
+});
+
+test('beta week days can be ticked in beta mode and win the beta week at 1 of 2, without touching 2027', () => {
+  let d = L.defaults();
+  for (const t of ticks(5)) d = L.toggleTask(d, '2026-12-30', t, true);
+  const e = L.createEngine(d, '2026-12-30', { sandbox: true });
+  assert.equal(e.day('2026-12-30').editable, true);
+  assert.equal(e.day('2026-12-30').state, 'crossed');
+  assert.equal(e.day('2026-12-30').isToday, true);
+  const wk = e.week(-1, L.EXTRA);
+  assert.equal(wk.pre, true);
+  assert.equal(wk.need, 1);
+  assert.equal(wk.state, 'crossed');
+  // 2027 is untouched: no streak, no days won, month/year not affected
+  assert.deepEqual(e.streaks(), { current: 0, best: 0, daysCrossed: 0, daysLost: 0 });
+  assert.equal(e.month(0).state, 'future');
+  assert.equal(e.year().crossed, 0);
+});
+
+test('beta week is not editable in the real calendar', () => {
+  const e = L.createEngine(L.defaults(), '2026-12-30');
+  assert.equal(e.day('2026-12-30').editable, false);
+});
+
+test('per-task streak in beta runs across the 31 Dec -> 1 Jan boundary', () => {
+  let d = L.defaults();
+  for (const k of ['2026-12-30', '2026-12-31', '2027-01-01']) d = L.toggleTask(d, k, 'sleep', true);
+  const e = L.createEngine(d, '2026-12-31', { sandbox: true });
+  assert.deepEqual(e.taskStats('sleep', '2027-01-01'), { streak: 3, total: 3 });
+  assert.deepEqual(e.taskStats('sleep', '2026-12-31'), { streak: 2, total: 3 });
+});
+
+test('focus: beta mode opens on today when today is one of the last days of 2026; otherwise on Jan 1', () => {
+  assert.equal(L.focusFor('2026-12-30', true), '2026-12-30');
+  assert.equal(L.focusFor('2026-12-30', false), '2027-01-01');
+  assert.equal(L.focusFor('2026-12-29', true), '2027-01-01');
+  assert.equal(L.focusFor('2027-03-10', true), '2027-03-10');
+});

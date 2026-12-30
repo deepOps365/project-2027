@@ -68,6 +68,20 @@ export const LAST_DAY = key(YEAR, 11, 31);
 export const clampKey = (k) => (k < FIRST_DAY ? FIRST_DAY : k > LAST_DAY ? LAST_DAY : k);
 export const inYear = (k) => k >= FIRST_DAY && k <= LAST_DAY;
 
+// The last two days of 2026 are a "beta week": usable in beta mode only, a trial run before the real year.
+// They are NOT part of 2027: no month, no year, no streak. 2027 starts completely fresh on 1 Jan.
+export const PRE_DAYS = ['2026-12-30', '2026-12-31'];
+export const PRE_START = PRE_DAYS[0];
+export const isPre = (k) => PRE_DAYS.includes(k);
+/** Days you can open: the 2027 days, plus the beta week before it when beta mode is on. */
+export const inRange = (k, beta = false) => inYear(k) || (beta && isPre(k));
+/** {m, w} of the week a day belongs to. m = -1 is the beta week (Dec 30-31, 2026). */
+export function locate(k) {
+  if (isPre(k)) return { m: -1, w: EXTRA, pre: true };
+  const { m, d } = parseKey(k);
+  return { m, w: weekIndex(d), pre: false };
+}
+
 // Weeks are always 7 days: days 1-7, 8-14, 15-21, 22-28 are Weeks 1-4 of the month.
 // Days 29-31 (when the month has them) form a short bonus "Week X". It can be won
 // (more than half its days) but does not count towards the month's "3 of 4 weeks".
@@ -76,19 +90,21 @@ export const hasExtra = (m) => daysInMonth(YEAR, m) > 28;
 export const weekIndex = (dayOfMonth) => (dayOfMonth > 28 ? EXTRA : Math.floor((dayOfMonth - 1) / 7));
 export const weekLabel = (w) => (w === EXTRA ? 'Week X' : `Week ${w + 1}`);
 export function weekRange(m, w) {
+  if (m === -1) return { start: 30, end: 31 }; // the beta week: Dec 30-31, 2026
   const start = w * 7 + 1;
   const end = w === EXTRA ? daysInMonth(YEAR, m) : start + 6;
   return { start, end };
 }
 export function weekDays(m, w) {
+  if (m === -1) return [...PRE_DAYS];
   const { start, end } = weekRange(m, w);
   const out = [];
   for (let d = start; d <= end; d++) out.push(key(YEAR, m, d));
   return out;
 }
 /** Every week in calendar order, including bonus Week X's. Used for prev/next navigation. */
-export function weekList() {
-  const out = [];
+export function weekList(beta = false) {
+  const out = beta ? [{ m: -1, w: EXTRA }] : [];
   for (let m = 0; m < 12; m++) {
     for (let w = 0; w < 4; w++) out.push({ m, w });
     if (hasExtra(m)) out.push({ m, w: EXTRA });
@@ -377,9 +393,10 @@ export function createEngine(data, today, { sandbox = false } = {}) {
 
   function day(k) {
     if (sandbox) {
-      const ids = inYear(k) ? doneIds(k) : new Set();
+      const ok = inRange(k, true);
+      const ids = ok ? doneIds(k) : new Set();
       const done = ids.size;
-      return { kind: 'day', key: k, done, need, total, doneIds: ids, state: done >= need ? 'crossed' : 'future', isToday: false, isPast: false, isFuture: false, editable: inYear(k) };
+      return { kind: 'day', key: k, done, need, total, doneIds: ids, state: done >= need ? 'crossed' : 'future', isToday: k === today, isPast: false, isFuture: false, editable: ok };
     }
     const isFuture = k > today;
     const ids = isFuture ? new Set() : doneIds(k);
@@ -398,6 +415,7 @@ export function createEngine(data, today, { sandbox = false } = {}) {
   const bonusNeed = (n) => Math.max(1, Math.ceil(n / 2));
   function week(m, w) {
     const days = weekDays(m, w).map(day);
+    if (m === -1) return aggregate('week', days, bonusNeed(days.length), { m, w, bonus: true, pre: true });
     return w === EXTRA
       ? aggregate('week', days, bonusNeed(days.length), { m, w, bonus: true })
       : aggregate('week', days, data.rules.weekMin, { m, w, bonus: false });
@@ -427,17 +445,18 @@ export function createEngine(data, today, { sandbox = false } = {}) {
     const last = sandbox ? LAST_DAY : today > LAST_DAY ? LAST_DAY : today;
     if (last < FIRST_DAY) return { streak: 0, total: 0 };
     let total = 0;
-    for (let k = FIRST_DAY; k <= last; k = addDays(k, 1)) if (doneIds(k).has(id)) total++;
-    let k = sandbox ? clampKey(ref || FIRST_DAY) : last;
+    const lo = sandbox ? PRE_START : FIRST_DAY;
+    for (let k = lo; k <= last; k = addDays(k, 1)) if (doneIds(k).has(id)) total++;
+    let k = sandbox ? (ref && ref >= PRE_START ? (ref > LAST_DAY ? LAST_DAY : ref) : FIRST_DAY) : last;
     if (!doneIds(k).has(id)) k = addDays(k, -1); // a pending today doesn't break the streak
     let streak = 0;
-    while (k >= FIRST_DAY && doneIds(k).has(id)) { streak++; k = addDays(k, -1); }
+    while (k >= lo && doneIds(k).has(id)) { streak++; k = addDays(k, -1); }
     return { streak, total };
   }
 
   return { need, total, sandbox, subs, subProgress, doneIds, day, week, month, year, streaks, taskStats };
 }
 
-export function focusFor(today) {
-  return clampKey(today);
+export function focusFor(today, beta = false) {
+  return beta && isPre(today) ? today : clampKey(today);
 }

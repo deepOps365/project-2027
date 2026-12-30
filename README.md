@@ -30,6 +30,10 @@ real 2027: every day is editable, nothing is ever "lost", and its ticks are stor
 pill shows in the corner while it's on; tap it to leave. It's on by default until 1 Jan, and after that it's whatever you
 last chose. *Clear beta ticks* in ⚙ empties the practice copy.
 
+**Beta week:** in beta mode the last two days of 2026 (30 and 31 Dec) are there too, as a **Week X · beta**, so you can run the app for real before
+the year starts (the app opens on today). They are only a trial run: they are not part of 2027, and 2027 starts completely fresh on 1 Jan
+with no days, streak or wins carried over. Reach them with ‹ from Fri 1 Jan.
+
 From 1 Jan the checklist and rules are **locked** (no daily decisions). Turn Beta mode on any time if you really want to change them.
 
 ## Zoom

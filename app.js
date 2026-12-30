@@ -28,7 +28,7 @@ function persist() {
 // ---------------------------------------------------------------- state
 let data = load();
 let today = FAKE_TODAY || L.todayKey();
-let view = { level: 'day', focus: L.focusFor(today) };
+let view = { level: 'day', focus: L.focusFor(today, L.betaOn(data, today)) };
 let eng;
 let refocus = null; // task id whose "add subtask" box should get focus after the next render
 const fresh = new Set(); // seeds of marks that should be drawn with animation once
@@ -158,12 +158,12 @@ function subBlock(t, k, editable) {
 
 function dayView() {
   const k = view.focus;
-  const { m, d } = L.parseKey(k);
+  const { d } = L.parseKey(k);
+  const { m, w, pre } = L.locate(k); // pre = one of the last two days of 2026 (the beta week)
   const info = eng.day(k);
-  const w = L.weekIndex(d);
   const wk = eng.week(m, w);
-  const mo = eng.month(m);
-  const yr = eng.year();
+  const mo = pre ? null : eng.month(m);
+  const yr = pre ? null : eng.year();
   const st = eng.streaks();
   const canEdit = info.editable;
   const rel = relDay(k);
@@ -188,8 +188,8 @@ function dayView() {
 
   return `
   <div class="title">
-    <button class="arrow" data-nav="-1" ${k <= L.FIRST_DAY ? 'disabled' : ''} aria-label="Previous day">‹</button>
-    <h1>${fmtDay(k)}<small>${rel ? rel + ' · ' : ''}${L.MONTHS[m]} 2027</small></h1>
+    <button class="arrow" data-nav="-1" ${k <= (isBeta() ? L.PRE_START : L.FIRST_DAY) ? 'disabled' : ''} aria-label="Previous day">‹</button>
+    <h1>${fmtDay(k)}<small>${rel ? rel + ' · ' : ''}${pre ? 'December 2026 · beta week' : `${L.MONTHS[m]} 2027`}</small></h1>
     <button class="arrow" data-nav="1" ${k >= L.LAST_DAY ? 'disabled' : ''} aria-label="Next day">›</button>
   </div>
   <section class="daycard ${info.state}">
@@ -203,25 +203,24 @@ function dayView() {
     ${info.state === 'crossed' || info.state === 'lost' ? `<div class="xwrap wide">${stateMark(k, info.state, true)}</div>` : ''}
   </section>
   <div class="msg ${msg.hot ? 'hot' : ''}">${esc(msg.t)}</div>
-  <div class="chips">
+  <div class="chips" ${pre ? 'hidden' : ''}>
     <span class="chip fire">🔥 <b>${st.current}</b> ${isBeta() ? 'best chain' : 'day streak'}</span>
     <span class="chip"><b class="gw">${st.daysCrossed}</b> W</span>
     ${isBeta() ? '' : `<span class="chip"><b class="rl">${st.daysLost}</b> L</span><span class="chip">Best <b>${st.best}</b></span>`}
   </div>
   <section class="ladder" aria-label="Your progress">
     ${rung(rel || fmtDay(k), 'tasks', info, 'tasks', 'day', k, k)}
-    ${rung(L.weekLabel(w), `${L.MON3[m]} ${L.weekRange(m, w).start}–${L.weekRange(m, w).end}${wk.bonus ? ' · bonus' : ''}`, wk, 'days', 'week', k, `w${m}-${w}`)}
-    ${rung(L.MONTHS[m], '2027', mo, 'weeks', 'month', k, `m${m}`)}
-    ${rung('2027', 'the year', yr, 'months', 'year', k, 'y')}
+    ${rung(L.weekLabel(w), pre ? 'Dec 30–31 · beta week' : `${L.MON3[m]} ${L.weekRange(m, w).start}–${L.weekRange(m, w).end}${wk.bonus ? ' · bonus' : ''}`, wk, 'days', 'week', k, `w${m}-${w}`)}
+    ${pre ? '' : rung(L.MONTHS[m], '2027', mo, 'weeks', 'month', k, `m${m}`)}
+    ${pre ? '' : rung('2027', 'the year', yr, 'months', 'year', k, 'y')}
   </section>`;
 }
 
 function weekView() {
-  const { m, d } = L.parseKey(view.focus);
-  const w = L.weekIndex(d);
+  const { m, w, pre } = L.locate(view.focus);
   const wk = eng.week(m, w);
   const { start, end } = L.weekRange(m, w);
-  const list = L.weekList();
+  const list = L.weekList(isBeta());
   const idx = list.findIndex((x) => x.m === m && x.w === w);
   const cells = wk.children.map((c) => dayCell(c, { wd: true, ct: true })).join('');
   let status;
@@ -230,12 +229,12 @@ function weekView() {
   else status = `<b>${wk.crossed}</b> of ${wk.need} days won${wk.need - wk.crossed > 0 && wk.state === 'open' ? ` · ${wk.need - wk.crossed} to go` : ''}`;
   return `<div class="title">
     <button class="arrow" data-nav="-1" ${idx <= 0 ? 'disabled' : ''} aria-label="Previous week">‹</button>
-    <h1>${L.weekLabel(w)}<small>${L.MONTHS[m]} ${start}–${end}${wk.bonus ? ' · bonus week' : ''}</small></h1>
+    <h1>${L.weekLabel(w)}<small>${pre ? 'December 30–31, 2026 · beta week' : `${L.MONTHS[m]} ${start}–${end}${wk.bonus ? ' · bonus week' : ''}`}</small></h1>
     <button class="arrow" data-nav="1" ${idx >= list.length - 1 ? 'disabled' : ''} aria-label="Next week">›</button>
   </div>
   <div class="status ${wk.state}">${status}</div>
   <div class="grid weekgrid" style="grid-template-columns:repeat(${Math.min(wk.count, 7)},1fr)">${cells}</div>
-  ${wk.bonus ? `<p class="note">Bonus week: the extra days at the end of a month. Win more than half of them. It doesn't count towards the month.</p>` : ''}
+  ${pre ? `<p class="note">Beta week: the last two days of 2026, a trial run. It isn't part of 2027, which starts completely fresh on 1 Jan.</p>` : wk.bonus ? `<p class="note">Bonus week: the extra days at the end of a month. Win more than half of them. It doesn't count towards the month.</p>` : ''}
   ${wk.state === 'crossed' ? `<div class="msg hot">${pick(['W. Look at you.', 'This week belongs to you.', 'Week won.'], `w${m}-${w}`)}</div>` : ''}`;
 }
 
@@ -304,8 +303,15 @@ function yearView() {
 const VIEWS = { day: dayView, week: weekView, month: monthView, year: yearView };
 
 function crumbs() {
-  const { m, d } = L.parseKey(view.focus);
-  const w = L.weekIndex(d);
+  const { d } = L.parseKey(view.focus);
+  const { m, w, pre } = L.locate(view.focus);
+  if (pre) {
+    const parts = [['year', '2027'], ['week', 'Week X · beta'], ['day', `${L.WEEKDAYS[L.weekdayOf(view.focus)]} ${d}`]];
+    return parts
+      .slice(0, view.level === 'day' ? 3 : 2)
+      .map(([lv, label], i) => `${i ? '<span class="sep">›</span>' : ''}<button data-level="${lv}" class="${lv === view.level ? 'here' : ''}">${esc(label)}</button>`)
+      .join('');
+  }
   const parts = [['year', '2027'], ['month', L.MONTHS[m]], ['week', L.weekLabel(w)], ['day', `${L.WEEKDAYS[L.weekdayOf(view.focus)]} ${d}`]];
   const upto = L.LEVELS.length - L.LEVELS.indexOf(view.level); // year→1 … day→4
   return parts
@@ -315,6 +321,8 @@ function crumbs() {
 }
 
 function render(anim) {
+  if (!L.inRange(view.focus, isBeta())) view.focus = L.focusFor(today, isBeta()); // e.g. beta was just switched off
+  if (L.isPre(view.focus) && (view.level === 'month' || view.level === 'year')) view.focus = L.FIRST_DAY; // no month/year for the beta week
   eng = L.createEngine(data, today, { sandbox: isBeta() });
   $('#crumbs').innerHTML = crumbs();
   $('#betapill').hidden = !isBeta();
@@ -356,14 +364,15 @@ function zoomOut() {
   if (i < L.LEVELS.length - 1) { view.level = L.LEVELS[i + 1]; render('out'); }
 }
 function nav(dir) {
-  const { m, d } = L.parseKey(view.focus);
+  const { m } = L.parseKey(view.focus);
+  const loc = L.locate(view.focus);
   if (view.level === 'day') {
     const next = L.addDays(view.focus, dir);
-    if (!L.inYear(next)) return;
+    if (!L.inRange(next, isBeta())) return;
     view.focus = next;
   } else if (view.level === 'week') {
-    const list = L.weekList();
-    const idx = list.findIndex((x) => x.m === m && x.w === L.weekIndex(d)) + dir;
+    const list = L.weekList(isBeta());
+    const idx = list.findIndex((x) => x.m === loc.m && x.w === loc.w) + dir;
     if (idx < 0 || idx >= list.length) return;
     view.focus = firstDayOfWeekOrToday(list[idx].m, list[idx].w);
   } else if (view.level === 'month') {
@@ -447,9 +456,8 @@ document.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- ticking
 function chain(k) {
-  const { m, d } = L.parseKey(k);
-  const w = L.weekIndex(d);
-  return { day: eng.day(k), week: eng.week(m, w), month: eng.month(m), year: eng.year(), m, w };
+  const { m, w, pre } = L.locate(k);
+  return { day: eng.day(k), week: eng.week(m, w), month: pre ? null : eng.month(m), year: pre ? null : eng.year(), m, w };
 }
 /** Apply a change to `data`, save, re-render, and celebrate anything that just turned into a win. */
 function change(k, fn) {
@@ -459,7 +467,7 @@ function change(k, fn) {
   eng = L.createEngine(data, today, { sandbox: isBeta() });
   const after = chain(k);
   const seeds = { day: k, week: `w${after.m}-${after.w}`, month: `m${after.m}`, year: 'y' };
-  const newly = L.LEVELS.filter((l) => before[l].state !== 'crossed' && after[l].state === 'crossed');
+  const newly = L.LEVELS.filter((l) => before[l] && after[l] && before[l].state !== 'crossed' && after[l].state === 'crossed');
   newly.forEach((l) => fresh.add(seeds[l]));
   render();
   if (newly.length) celebrate(newly[newly.length - 1], after);
@@ -489,8 +497,8 @@ function celebrate(level, c) {
   const sub = {
     day: st.current > 1 ? `W · 🔥 ${st.current} in a row` : 'W. Keep the marker out.',
     week: `${c.week.crossed} of ${c.week.count} days won. Look at you.`,
-    month: `${c.month.crossed} weeks won in ${L.MONTHS[c.m]}.`,
-    year: `${c.year.crossed} months won. You did the year.`,
+    month: `${c.month?.crossed} weeks won in ${L.MONTHS[c.m]}.`,
+    year: `${c.year?.crossed} months won. You did the year.`,
   }[level];
   const b = $('#banner');
   b.innerHTML = `${cfg.text}<small>${esc(sub)}</small>`;
@@ -675,7 +683,7 @@ function openKeepSheet(prefill) {
 function setBeta(on) {
   data = { ...data, practice: !!on };
   persist();
-  view.focus = L.focusFor(today);
+  view.focus = L.focusFor(today, on);
   render();
   toast(on ? 'Beta mode on. Nothing here counts.' : 'Back to your real 2027.');
 }
@@ -710,7 +718,7 @@ function openSettings() {
     else if (t.id === 'clearbeta') { data = L.clearBeta(data); persist(); sheet.close(); render(); toast('Beta ticks cleared.'); }
     else if (t.id === 'reset') {
       if (confirm('Erase every tick and setting on this device? This cannot be undone.')) {
-        data = L.defaults(); persist(); sheet.close(); view = { level: 'day', focus: L.focusFor(today) }; render(); toast('Erased. Fresh calendar.');
+        data = L.defaults(); persist(); sheet.close(); view = { level: 'day', focus: L.focusFor(today, isBeta()) }; render(); toast('Erased. Fresh calendar.');
       }
     }
   };
@@ -754,7 +762,7 @@ function tick() {
   if (t === today) return;
   const wasOnToday = view.focus === today;
   today = t;
-  if (wasOnToday) view.focus = L.focusFor(t);
+  if (wasOnToday) view.focus = L.focusFor(t, isBeta());
   render();
 }
 setInterval(tick, 30000);
